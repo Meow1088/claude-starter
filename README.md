@@ -70,7 +70,7 @@ If the file already has a `hooks` block, add each event entry to the matching ar
 ```json
 "Stop": [
   { "hooks": [{ "type": "command", "command": "your_existing_stop_hook" }] },
-  { "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"/path/to/claude-starter/hooks/usage-limit-save.js\"" }] }
+  { "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node '/path/to/claude-starter/hooks/usage-limit-save.js'" }] }
 ]
 ```
 
@@ -89,12 +89,12 @@ Stock Claude Code already has auto-memory, a statusline that receives your 5-hou
 | `statusline/statusline.js` | statusline | Shows model and effort, context %, session cost, cache read and hit ratio, the models used in this session (subagents included), and 5h / 7d / per-model weekly limits. The per-model weekly limit is not part of the statusline input, so the script reads it from the endpoint described in [Security and privacy](#security-and-privacy). It logs a line each time one of those percentages changes. |
 | `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
 | `hooks/session-size-monitor.js` | PostToolUse, all tools | Warns at 45 human messages or 150K context tokens, and warns harder at 70 messages or 180K tokens. It repeats when the level rises, then every 10 tool calls at the same level. Silent below the thresholds. |
-| `hooks/compact-save.js` | PostCompact | Saves each compaction summary to `~/.claude/session-data/compact/`. |
+| `hooks/compact-save.js` | PostCompact | Saves each compaction summary to `~/.claude/session-data/compact/` and deletes its own summaries older than `COMPACT_SAVE_KEEP_DAYS` days (default 30, `0` keeps them forever). Summaries can contain sensitive content from your session, so treat that folder like your transcripts. |
 | `hooks/usage-limit-save.js` | Stop | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. Fires once per session and limit window. |
 | `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB, no dead links, no orphan files. |
 | `memory/templates/` | none | Short `CLAUDE.md`, `STATUS.md` and `QUIRKS.md` templates for a project. |
 | `tools/usage-report.js` | run by hand | Reads the statusline log and shows how much of each limit every session used. |
-| `install.js` | run by hand | Prints the settings snippet for your clone. It writes no file. `--json` prints only the JSON. |
+| `install.js` | run by hand | Prints the settings snippet for your clone, with the path in single quotes so `$` and backticks in it are safe. It writes no file. `--json` prints only the JSON. |
 | `run-tests.js` | run by hand | Runs every module's test. |
 
 Why these thresholds? Cost per turn grows with context, because each turn re-reads the cached context. On the author's sessions, a fresh session paid off only when more than about 12 turns of work were left. See [docs/measurements.md](docs/measurements.md) for the numbers, which come from one user's sessions.
@@ -140,6 +140,7 @@ Set these in the `env` block of `settings.json` or in your shell:
 | `SESSION_SIZE_MSG_CRIT` | 70 | Human messages before the strong warning. |
 | `SESSION_SIZE_TOKEN_WARN` | 150000 | Context tokens before the first warning. |
 | `SESSION_SIZE_TOKEN_CRIT` | 180000 | Context tokens before the strong warning. |
+| `COMPACT_SAVE_KEEP_DAYS` | 30 | Days to keep compaction summaries in `session-data/compact/`. `0` keeps them forever. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Where the logs, summaries and state files go (`session-data/`) and where the credentials file is read. |
 
 For example, to turn the network call off:
@@ -166,7 +167,13 @@ For each session it prints how many points of the 7-day, 5-hour and each per-mod
 - check: `test -f scripts/deploy.sh` - the deploy script still exists
 ```
 
-Run the checker by hand. It prints nothing when every fact still holds:
+Run the checker by hand. Before the first real run, list the commands it would execute (this runs nothing):
+
+```bash
+python memory/memcheck.py --dry-run
+```
+
+Then run it. It prints nothing when every fact still holds:
 
 ```bash
 python memory/memcheck.py

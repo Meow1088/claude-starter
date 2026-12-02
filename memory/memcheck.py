@@ -13,6 +13,7 @@ every memory file having a line in the index.
     python memory/memcheck.py            # silent if everything holds; prints FAIL lines, exit code 1
     python memory/memcheck.py -v         # prints everything + coverage (files without a check, oversized T2 files)
     python memory/memcheck.py <dir>      # check another memory directory
+    python memory/memcheck.py --dry-run  # list every check command (file:line + command), run nothing
     python memory/memcheck.py --selftest
 
 By default it scans every projects/<slug>/memory whose slug belongs to this machine (slug starts with HOME).
@@ -125,9 +126,19 @@ def check_dir(mem_dir: Path, bash: str, verbose: bool, label: str) -> bool:
     return count["FAIL"] > 0
 
 
-def main(dirs: list[Path], verbose: bool) -> int:
+def dry_run(dirs: list[Path]) -> list[str]:
+    """Every check command as `file:line  command`, one per line. Runs nothing."""
+    multi = len(dirs) > 1
+    return [f"{d.parent.name + '/' if multi else ''}{name}:{line_no}  {cmd}"
+            for d in dirs for name, line_no, cmd, _ in collect(d)[0]]
+
+
+def main(dirs: list[Path], verbose: bool, dry: bool = False) -> int:
     if not dirs:
         sys.exit("memcheck: no memory directory found for this machine")
+    if dry:
+        print("\n".join(dry_run(dirs)))
+        return 0
     bash = find_bash()
     failed = [check_dir(d, bash, verbose, f"{d.parent.name}/" if len(dirs) > 1 else "") for d in dirs]
     return 1 if any(failed) else 0
@@ -161,6 +172,10 @@ def selftest() -> None:
         (d / "MEMORY.md").write_text("- [A](a.md)\n- [B](b.md)\n- [C](c.md)\n" + "x" * INDEX_MAX_BYTES, encoding="utf-8")
         assert [r[4] for r in structure(d)] == [f"MEMORY.md under {INDEX_MAX_BYTES} bytes"], structure(d)
         assert main([d], False) == 1
+        # --dry-run lists file:line + command and runs nothing
+        (d / "a.md").write_text(head + "- check: `touch ran.marker` — would leave a file\n", encoding="utf-8")
+        assert dry_run([d]) == ["a.md:5  touch ran.marker"], dry_run([d])
+        assert main([d], False, True) == 0 and not (HOME / ".claude" / "ran.marker").exists()
     print("selftest OK")
 
 
@@ -170,4 +185,4 @@ if __name__ == "__main__":
     if "--selftest" in sys.argv:
         selftest()
     else:
-        sys.exit(main([Path(a) for a in args] or default_dirs(), "-v" in sys.argv))
+        sys.exit(main([Path(a) for a in args] or default_dirs(), "-v" in sys.argv, "--dry-run" in sys.argv))

@@ -7,11 +7,14 @@ const { spawnSync } = require('child_process');
 const path = require('path');
 
 const root = __dirname.replace(/\\/g, '/'); // forward slashes work in Git Bash and in Node on Windows
-const hook = (file) => `command -v node >/dev/null 2>&1 || exit 0; node "${root}/hooks/${file}"`;
+// Single quotes: sh does not expand $ or backticks inside them; an embedded ' becomes '\''.
+const shq = (s) => `'${s.replace(/'/g, "'\\''")}'`;
+const run = (rel) => `command -v node >/dev/null 2>&1 || exit 0; node ${shq(`${root}/${rel}`)}`;
+const hook = (file) => run(`hooks/${file}`);
 const entry = (command) => ({ hooks: [{ type: 'command', command }] });
 
 const snippet = {
-  statusLine: { type: 'command', command: `command -v node >/dev/null 2>&1 || exit 0; node "${root}/statusline/statusline.js"` },
+  statusLine: { type: 'command', command: run('statusline/statusline.js') },
   hooks: {
     PreToolUse: [{ matcher: 'Bash|PowerShell', ...entry(hook('guard-commands.js')) }],
     PostToolUse: [{ matcher: '*', ...entry(hook('session-size-monitor.js')) }],

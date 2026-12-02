@@ -69,12 +69,13 @@ Một "sự thật" trong file memory có thể kèm lệnh chứng minh nó:
 - check: `test -f src/main.py` - main.py vẫn là entry point
 ```
 
-`memory/memcheck.py` chạy mọi dòng như vậy (bash, giới hạn 20 giây; hãy viết lệnh chỉ đọc, memcheck không ép được): mã thoát 0 = còn đúng, 77 = không kiểm được lúc này, khác = SAI (FAIL). Nó còn soát cấu trúc: `MEMORY.md` dưới 10 KB, con trỏ trong index trỏ tới file còn sống, mọi file memory đều có dòng trong index. Im lặng khi mọi thứ ổn. Bộ này không cài nó làm hook: chạy bằng tay, và đọc các dòng `check:` mới trước khi chạy.
+`memory/memcheck.py` chạy mọi dòng như vậy (bash, giới hạn 20 giây; hãy viết lệnh chỉ đọc, memcheck không ép được): mã thoát 0 = còn đúng, 77 = không kiểm được lúc này, khác = SAI (FAIL). Nó còn soát cấu trúc: `MEMORY.md` dưới 10 KB, con trỏ trong index trỏ tới file còn sống, mọi file memory đều có dòng trong index. Im lặng khi mọi thứ ổn. Bộ này không cài nó làm hook: chạy bằng tay, và chạy `--dry-run` trước lần chạy thật đầu tiên để đọc mọi lệnh nó sẽ thực thi, rồi chạy lại mỗi khi có dòng `check:` mới.
 
 ```
 python memory/memcheck.py              # chỉ in dòng FAIL; mã thoát 1 nếu có
 python memory/memcheck.py -v           # in hết + độ phủ
 python memory/memcheck.py <memory-dir> # thư mục khác
+python memory/memcheck.py --dry-run    # liệt kê mọi lệnh check, không chạy gì
 ```
 
 File memory có front matter `type: feedback` hoặc `type: user` là luật/sở thích, không cần check.

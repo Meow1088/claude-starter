@@ -69,12 +69,13 @@ A fact in a memory file can carry a command that proves it:
 - check: `test -f src/main.py` - main.py is still the entry point
 ```
 
-`memory/memcheck.py` runs every such line (bash, 20 s limit; write read-only commands, memcheck does not enforce it): exit 0 = still true, 77 = cannot be checked right now, anything else = FAIL. It also audits structure: `MEMORY.md` under 10 KB, index links pointing at live files, every memory file listed in the index. Silent when all is well. The kit does not install it as a hook: run it by hand, and read new `check:` lines first.
+`memory/memcheck.py` runs every such line (bash, 20 s limit; write read-only commands, memcheck does not enforce it): exit 0 = still true, 77 = cannot be checked right now, anything else = FAIL. It also audits structure: `MEMORY.md` under 10 KB, index links pointing at live files, every memory file listed in the index. Silent when all is well. The kit does not install it as a hook: run it by hand, and run `--dry-run` before the first real run to read every command it would execute, and again after new `check:` lines appear.
 
 ```
 python memory/memcheck.py              # FAIL lines only; exit 1 if any
 python memory/memcheck.py -v           # everything + coverage
 python memory/memcheck.py <memory-dir> # another directory
+python memory/memcheck.py --dry-run    # list every check command, run nothing
 ```
 
 Memory files whose front matter says `type: feedback` or `type: user` are rules/preferences and need no check.

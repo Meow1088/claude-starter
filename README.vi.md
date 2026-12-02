@@ -70,7 +70,7 @@ Nếu file đã có khối `hooks`, thêm từng mục vào đúng mảng của 
 ```json
 "Stop": [
   { "hooks": [{ "type": "command", "command": "your_existing_stop_hook" }] },
-  { "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"/path/to/claude-starter/hooks/usage-limit-save.js\"" }] }
+  { "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node '/path/to/claude-starter/hooks/usage-limit-save.js'" }] }
 ]
 ```
 
@@ -89,12 +89,12 @@ Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5
 | `statusline/statusline.js` | thanh trạng thái | Hiện model và effort, % context, chi phí phiên, cache đọc và tỉ lệ trúng, các model đã chạy trong phiên (kể cả subagent), hạn mức 5h / 7d / tuần theo model. Hạn mức tuần theo model không có trong dữ liệu Claude Code đưa cho thanh trạng thái, nên script đọc nó từ endpoint nêu ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư). Mỗi lần các % này đổi, script ghi một dòng log. |
 | `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
 | `hooks/session-size-monitor.js` | PostToolUse, mọi tool | Cảnh báo khi đạt 45 tin nhắn người dùng hoặc 150K token context, cảnh báo mạnh hơn ở 70 tin nhắn hoặc 180K token. Nhắc lại khi lên mức, rồi cứ 10 lần gọi tool ở cùng mức. Dưới ngưỡng thì im lặng. |
-| `hooks/compact-save.js` | PostCompact | Lưu bản tóm tắt mỗi lần nén ngữ cảnh vào `~/.claude/session-data/compact/`. |
+| `hooks/compact-save.js` | PostCompact | Lưu bản tóm tắt mỗi lần nén ngữ cảnh vào `~/.claude/session-data/compact/` và xoá các bản tóm tắt của chính nó cũ hơn `COMPACT_SAVE_KEEP_DAYS` ngày (mặc định 30, `0` là giữ mãi). Bản tóm tắt có thể chứa nội dung nhạy cảm từ phiên làm việc, nên hãy coi thư mục đó như transcript của bạn. |
 | `hooks/usage-limit-save.js` | Stop | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Mỗi phiên và mỗi kỳ hạn mức chỉ một lần. |
 | `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB, không có link chết, không có file mồ côi. |
 | `memory/templates/` | không | Mẫu ngắn `CLAUDE.md`, `STATUS.md` và `QUIRKS.md` cho một project. |
 | `tools/usage-report.js` | chạy tay | Đọc log của thanh trạng thái và cho biết mỗi phiên đã dùng bao nhiêu của từng hạn mức. |
-| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn. Không ghi file nào. `--json` chỉ in phần JSON. |
+| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn, đường dẫn đặt trong dấu nháy đơn nên `$` và dấu backtick trong đó không gây hại. Không ghi file nào. `--json` chỉ in phần JSON. |
 | `run-tests.js` | chạy tay | Chạy test của mọi phần. |
 
 Vì sao chọn các ngưỡng này? Chi phí mỗi lượt tăng theo độ dài context, vì mỗi lượt phải đọc lại toàn bộ context đã cache. Trên các phiên của tác giả, mở phiên mới chỉ có lời khi còn hơn khoảng 12 lượt việc. Số liệu ở [docs/measurements.vi.md](docs/measurements.vi.md), đo trên phiên của một người dùng.
@@ -140,6 +140,7 @@ Phát hiện lỗi bảo mật? Báo riêng qua tab **Security** của repo (Rep
 | `SESSION_SIZE_MSG_CRIT` | 70 | Số tin nhắn người dùng trước cảnh báo mạnh. |
 | `SESSION_SIZE_TOKEN_WARN` | 150000 | Số token context trước cảnh báo đầu. |
 | `SESSION_SIZE_TOKEN_CRIT` | 180000 | Số token context trước cảnh báo mạnh. |
+| `COMPACT_SAVE_KEEP_DAYS` | 30 | Số ngày giữ bản tóm tắt trong `session-data/compact/`. `0` là giữ mãi. |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Nơi ghi log, bản tóm tắt và file trạng thái (`session-data/`), và nơi đọc file thông tin đăng nhập. |
 
 Ví dụ tắt lệnh gọi mạng:
@@ -166,7 +167,13 @@ Với mỗi phiên, bảng cho biết phiên đã dùng bao nhiêu điểm % c�
 - check: `test -f scripts/deploy.sh` - script deploy vẫn còn
 ```
 
-Chạy công cụ kiểm bằng tay. Nếu mọi điều vẫn đúng thì nó không in gì:
+Chạy công cụ kiểm bằng tay. Trước lần chạy thật đầu tiên, liệt kê các lệnh nó sẽ thực thi (không chạy gì):
+
+```bash
+python memory/memcheck.py --dry-run
+```
+
+Sau đó chạy thật. Nếu mọi điều vẫn đúng thì nó không in gì:
 
 ```bash
 python memory/memcheck.py

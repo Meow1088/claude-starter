@@ -51,13 +51,16 @@ function due(limits, fired, nowSec) {
   return out;
 }
 
-function message(hits, nowSec) {
+const pad = n => String(n).padStart(2, '0');
+const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // local time, same as compact-save
+
+function message(hits, nowSec, today = new Date()) {
   const parts = hits.map(h => {
     const m = Math.round((h.resetsAt - nowSec) / 60);
     const left = m >= 1440 ? `${Math.floor(m / 1440)}d${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h${m % 60}m`;
     return `${LABEL[h.w]} limit ${h.pct}% used (resets in ${left})`;
   });
-  const day = new Date().toISOString().slice(0, 10);
+  const day = localDay(today);
   return `Plan limit nearly exhausted: ${parts.join(', ')}. Save your work NOW, before you are cut off: ` +
     `write a handoff note (what is done, what is pending, the next step) to ~/.claude/session-data/handoff-${day}.md, ` +
     `tell the user in one line that it is saved, then stop. Do not start new work.`;
@@ -95,6 +98,7 @@ if (require.main === module) {
     assert.deepStrictEqual(due(undefined, [], now), []);
     assert.strictEqual(run(JSON.stringify({ stop_hook_active: true, session_id: 'x' })), null, 'no block loop');
     assert.ok(/handoff-\d{4}-\d{2}-\d{2}\.md/.test(message(due(lim(95, 10), [], now), now)));
+    assert.ok(message(due(lim(95, 10), [], now), now, new Date(2026, 11, 2, 0, 30)).includes('handoff-2026-12-02.md'), 'handoff date is local, not UTC');
     // Snapshot (written by the statusline) and per-session state both live in <config dir>/session-data/state/, never in tmpdir.
     const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'uls-'));
     process.env.CLAUDE_CONFIG_DIR = cfg;
