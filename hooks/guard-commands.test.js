@@ -24,6 +24,12 @@ allowed('git add projects/a.md', CLAUDE);
 allowed('git add .gitignore', CLAUDE);
 blocked('Set-Location $HOME\\.claude; git add -A', REPO, 'PowerShell');
 
+// `git stage` is an alias of `git add`
+blocked('git stage -A', CLAUDE);
+blocked('git -C ~/.claude stage .');
+allowed('git stage settings.json', CLAUDE);
+allowed('git stage -A', REPO);
+
 // Every bulk form
 for (const form of ['-A', '--all', '.', '-- .', '*', ':/', ':/*', '-u', '--update', './', 'a.md .', '-A -v', '-uv']) {
   blocked(`git add ${form}`, CLAUDE);
