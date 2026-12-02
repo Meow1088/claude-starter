@@ -11,6 +11,7 @@ const py = ['python3', 'python'].find((p) => !spawnSync(p, ['--version']).error)
 const tests = [
   ['statusline', ...node('statusline/statusline.test.js')],
   ['guard-commands', ...node('hooks/guard-commands.test.js')],
+  ['state', ...node('lib/state.test.js')],
   ['session-size-monitor', ...node('hooks/session-size-monitor.selftest.js')],
   ['compact-save', ...node('hooks/compact-save.js', '--selftest')],
   ['usage-limit-save', ...node('hooks/usage-limit-save.js', '--selftest')],
