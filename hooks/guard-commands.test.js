@@ -24,6 +24,20 @@ allowed('git add projects/a.md', CLAUDE);
 allowed('git add .gitignore', CLAUDE);
 blocked('Set-Location $HOME\\.claude; git add -A', REPO, 'PowerShell');
 
+// git commit -a stages every tracked change; the config dir named as a path is a bulk add too
+blocked('git commit -am "sync"', CLAUDE);
+blocked('git commit -a', CLAUDE);
+blocked('cd ~/.claude && git commit --all -m x');
+allowed('git commit --amend -m "x"', CLAUDE);
+allowed('git commit -m "wip"', CLAUDE);
+allowed('git commit -am "x"', REPO);
+blocked('git add ~/.claude', REPO);
+blocked('git add "C:/Users/x/.claude"', REPO);
+blocked('git add ..', CLAUDE + '\\hooks');
+blocked('git add .claude', 'C:\\Users\\x');
+allowed('git add ~/.claude/settings.json', REPO);
+allowed('git add hooks', CLAUDE);
+
 // `git stage` is an alias of `git add`
 blocked('git stage -A', CLAUDE);
 blocked('git -C ~/.claude stage .');

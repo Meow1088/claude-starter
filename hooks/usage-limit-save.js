@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * usage-limit-save - Stop hook.
+ * usage-limit-save - Stop hook, and PostToolUse hook (so a long agentic turn is caught before the limit cuts it off).
  *
  * When a plan limit (5h / 7d) is nearly used up, makes Claude save its work before being cut off.
  * Hook input has NO rate_limits, so statusline.js writes a snapshot to
  * <config dir>/session-data/state/claude-rate-limits.json and this hook reads it back.
  *
- * Fires once per (session, window, reset period). stop_hook_active = true -> stay silent
+ * Fires once per (session, window, reset period), whichever event sees it first. On Stop it blocks the stop;
+ * on PostToolUse it cannot block, so it adds the same instruction as context. stop_hook_active = true -> stay silent
  * (Claude is only continuing because this hook blocked; never block twice in a row).
  *
  * Self-test: node usage-limit-save.js --selftest
@@ -16,7 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { statePath } = require('../lib/state.js');
+const { statePath, configDir } = require('../lib/state.js');
 
 // Percent USED. The weekly threshold is 99 because a single session can use a whole percent of the week:
 // firing earlier would interrupt work that still fits; firing at 99 leaves room for one last save.
@@ -54,22 +55,24 @@ function due(limits, fired, nowSec) {
 const pad = n => String(n).padStart(2, '0');
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // local time, same as compact-save
 
-function message(hits, nowSec, today = new Date()) {
+function message(hits, nowSec, today = new Date(), midTurn = false) {
   const parts = hits.map(h => {
     const m = Math.round((h.resetsAt - nowSec) / 60);
     const left = m >= 1440 ? `${Math.floor(m / 1440)}d${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h${m % 60}m`;
     return `${LABEL[h.w]} limit ${h.pct}% used (resets in ${left})`;
   });
-  const day = localDay(today);
-  return `Plan limit nearly exhausted: ${parts.join(', ')}. Save your work NOW, before you are cut off: ` +
-    `write a handoff note (what is done, what is pending, the next step) to ~/.claude/session-data/handoff-${day}.md, ` +
+  const file = path.join(configDir(), 'session-data', `handoff-${localDay(today)}.md`).replace(/\\/g, '/');
+  return `Plan limit nearly exhausted: ${parts.join(', ')}. ${midTurn ? 'Finish only the step in progress, then save' : 'Save'} your work NOW, before you are cut off: ` +
+    `write a handoff note (what is done, what is pending, the next step) to ${file} ` +
+    `(if that file already exists, append a new section, do not overwrite it), ` +
     `tell the user in one line that it is saved, then stop. Do not start new work.`;
 }
 
 function run(raw, nowSec = Date.now() / 1000) {
   let input;
   try { input = JSON.parse(raw); } catch { return null; }
-  if (input.stop_hook_active) return null;
+  const midTurn = input.hook_event_name === 'PostToolUse';
+  if (!midTurn && input.stop_hook_active) return null;
 
   const snap = readJson(snapshotPath(), null);
   if (!snap) return null;
@@ -80,7 +83,10 @@ function run(raw, nowSec = Date.now() / 1000) {
   if (!hits.length) return null;
 
   try { fs.writeFileSync(sp, JSON.stringify(fired.concat(hits.map(h => h.key))), 'utf8'); } catch { /* best effort */ }
-  return JSON.stringify({ decision: 'block', reason: message(hits, nowSec) });
+  const reason = message(hits, nowSec, undefined, midTurn);
+  return JSON.stringify(midTurn
+    ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: reason } }
+    : { decision: 'block', reason });
 }
 
 module.exports = { due, run, THRESHOLDS };
@@ -107,6 +113,12 @@ if (require.main === module) {
     assert.ok(first && JSON.parse(first).decision === 'block', 'snapshot in the state dir -> blocks');
     assert.strictEqual(run(JSON.stringify({ session_id: 'sid1' }), now), null, 'fires once per session');
     assert.ok(fs.existsSync(path.join(cfg, 'session-data', 'state', 'usage-limit-save-sid1.json')));
+    // Mid-turn (PostToolUse): same instruction as context, not a block; then Stop in the same session stays silent.
+    const mid = JSON.parse(run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'PostToolUse' }), now));
+    assert.ok(mid.hookSpecificOutput.additionalContext.includes('Finish only the step in progress') && !mid.decision);
+    assert.strictEqual(run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'Stop' }), now), null, 'once per session across both events');
+    assert.ok(message(due(lim(95, 10), [], now), now).includes(cfg.replace(/\\/g, '/') + '/session-data/handoff-'), 'handoff path follows CLAUDE_CONFIG_DIR');
+    assert.ok(message(due(lim(95, 10), [], now), now).includes('append'));
     fs.rmSync(cfg, { recursive: true, force: true });
     console.log('usage-limit-save selftest OK');
   } else {

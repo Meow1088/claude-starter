@@ -97,7 +97,7 @@ Stock Claude Code already has auto-memory, a statusline that receives your 5-hou
 | Module | Event | What it does |
 |---|---|---|
 | `statusline/statusline.js` | statusline | Shows model and effort, context %, session cost, cache read and hit ratio, the models used in this session (subagents included), and 5h / 7d / per-model weekly limits. The per-model weekly limit is not part of the statusline input, so the script reads it from the endpoint described in [Security and privacy](#security-and-privacy). It logs a line each time one of those percentages changes. |
-| `hooks/usage-limit-save.js` | Stop | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. Fires once per session and limit window. |
+| `hooks/usage-limit-save.js` | Stop, PostToolUse | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. On PostToolUse it catches a long turn before the limit cuts it off. Fires once per session and limit window. |
 
 **Also in the full snippet** (`node install.js`):
 
@@ -111,7 +111,7 @@ Stock Claude Code already has auto-memory, a statusline that receives your 5-hou
 | Module | Event | What it does |
 |---|---|---|
 | `tools/usage-report.js` | run by hand | Reads the statusline log and shows how much of each limit every session used. |
-| `install.js` | run by hand | Prints the settings snippet for your clone, with the path in single quotes so `$` and backticks in it are safe. It writes no file. `--minimal` prints only the statusline and the Stop hook. `--json` prints only the JSON. |
+| `install.js` | run by hand | Prints the settings snippet for your clone, with the path in single quotes so `$` and backticks in it are safe. It writes no file. `--minimal` prints only the statusline and the limit handoff hook (Stop and PostToolUse). `--json` prints only the JSON. |
 | `run-tests.js` | run by hand | Runs every module's test. |
 
 Why these thresholds? Cost per turn grows with context, because each turn re-reads the cached context. On the author's sessions, a fresh session paid off only when more than about 12 turns of work were left. See [docs/measurements.md](docs/measurements.md) for the numbers, which come from one user's sessions.
@@ -182,7 +182,7 @@ These parts are not needed for limit tracking. The full snippet from `node insta
 
 | Module | Event | What it does |
 |---|---|---|
-| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) and `git commit -a` when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
 | `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB, no dead links, no orphan files. |
 | `memory/templates/` | none | Short `CLAUDE.md`, `STATUS.md` and `QUIRKS.md` templates for a project. |
 
@@ -219,7 +219,7 @@ python memory/memcheck.py
 
 To update, run `git pull` in the clone and restart Claude Code. If you moved the folder, run `node install.js` again and update the paths.
 
-To uninstall, remove the `statusLine` entry and the four hook entries from `settings.json`, restart Claude Code, and delete the clone. To remove the data too, delete the files listed under [Security and privacy](#security-and-privacy).
+To uninstall, remove the `statusLine` entry and the kit's hook entries from `settings.json`, restart Claude Code, and delete the clone. To remove the data too, delete the files listed under [Security and privacy](#security-and-privacy).
 
 ## Contributing
 

@@ -162,6 +162,9 @@ if (require.main === module) {
     console.log('usage-report selftest OK');
   } else {
     const dir = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'session-data');
-    console.log(render(summarize(load(dir))));
+    let rows = [];
+    try { rows = load(dir); } catch { /* no session-data folder yet */ }
+    if (!rows.length) console.log(`No usage log in ${dir} yet. It appears after a subscription session has run with the statusline installed.`);
+    else console.log(render(summarize(rows)));
   }
 }

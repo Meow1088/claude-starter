@@ -18,12 +18,13 @@ every memory file having a line in the index.
 
 By default it scans every projects/<slug>/memory whose slug belongs to this machine (slug starts with HOME).
 """
-import re, shutil, subprocess, sys, tempfile
+import os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HOME = Path.home()
-CHECK_CWD = HOME / ".claude"  # falls back to HOME where ~/.claude does not exist (fresh machine, CI)
+CONFIG = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude")
+CHECK_CWD = CONFIG  # falls back to HOME where ~/.claude does not exist (fresh machine, CI)
 CHECK = re.compile(r"^\s*(?:[-*]\s*)?check:\s*`([^`]+)`\s*(?:[—–-]+\s*(.*))?$")
 INDEX_LINK = re.compile(r"\]\(([^)#]+\.md)\)")
 SKIP_RC = 77
@@ -37,7 +38,7 @@ Result = tuple[str, str, int, str, str, str]  # status, file, line_no, cmd, clai
 
 def default_dirs() -> list[Path]:
     home_slug = re.sub(r"[^A-Za-z0-9]", "-", str(HOME))
-    return sorted(d for d in (HOME / ".claude" / "projects").glob("*/memory")
+    return sorted(d for d in (CONFIG / "projects").glob("*/memory")
                   if d.parent.name == home_slug or d.parent.name.startswith(home_slug + "-"))
 
 
@@ -176,7 +177,7 @@ def selftest() -> None:
         # --dry-run lists file:line + command and runs nothing
         (d / "a.md").write_text(head + "- check: `touch ran.marker` — would leave a file\n", encoding="utf-8")
         assert dry_run([d]) == ["a.md:5  touch ran.marker"], dry_run([d])
-        assert main([d], False, True) == 0 and not (HOME / ".claude" / "ran.marker").exists()
+        assert main([d], False, True) == 0 and not (CHECK_CWD / "ran.marker").exists()
     print("selftest OK")
 
 

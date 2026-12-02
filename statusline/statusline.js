@@ -53,6 +53,8 @@ async function modelLimits() {
   if (cache && cache.key !== key) cache = null;
   if (!cache || Date.now() - cache.at > USAGE_TTL_MS) {
     const next = { key, at: Date.now(), okAt: cache?.okAt ?? 0, limits: cache?.limits ?? [] };
+    // Claude Code can cancel a render mid-fetch: record the attempt first, or every render would retry a slow endpoint.
+    try { fs.writeFileSync(file, JSON.stringify(next)); } catch { /* best effort */ }
     try {
       if (oauth?.accessToken && oauth.expiresAt > Date.now()) {
         const r = await fetch(USAGE_URL, {
@@ -143,7 +145,7 @@ function saveRateLimits(j, perModel = []) {
       r5: rl.five_hour?.resets_at, r7: rl.seven_day?.resets_at };
     if (perModel.length) line.models = models;
     // One file per host so machines that share the folder (e.g. via a sync tool) never write the same file.
-    fs.appendFileSync(path.join(dir, `usage-limits-${os.hostname()}.jsonl`), JSON.stringify(line) + "\n");
+    fs.appendFileSync(path.join(dir, `usage-limits-${os.hostname()}.jsonl`), JSON.stringify(line) + "\n", { mode: 0o600 });
   } catch { /* statusline must never fail on this */ }
 }
 

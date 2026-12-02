@@ -24,7 +24,7 @@ try {
   assert.strictEqual(r.status, 0, r.stderr);
   const snippet = JSON.parse(r.stdout);
   const commands = [snippet.statusLine.command, ...Object.values(snippet.hooks).flat().flatMap((e) => e.hooks.map((h) => h.command))];
-  assert.strictEqual(commands.length, 5);
+  assert.strictEqual(commands.length, 6);
   for (const c of commands) {
     const out = spawnSync(sh, ['-c', c], { encoding: 'utf8' });
     assert.strictEqual(out.status, 0, `${c}\n${out.stderr}`);
@@ -33,10 +33,10 @@ try {
   const m = spawnSync(process.execPath, [path.join(nasty, 'install.js'), '--minimal', '--json'], { encoding: 'utf8' });
   assert.strictEqual(m.status, 0, m.stderr);
   const min = JSON.parse(m.stdout);
-  assert.deepStrictEqual(Object.keys(min.hooks), ['Stop']);
-  const minCommands = [min.statusLine.command, ...min.hooks.Stop.flatMap((e) => e.hooks.map((h) => h.command))];
-  assert.strictEqual(minCommands.length, 2);
-  const minRel = ['statusline/statusline.js', 'hooks/usage-limit-save.js'];
+  assert.deepStrictEqual(Object.keys(min.hooks), ['PostToolUse', 'Stop']);
+  const minCommands = [min.statusLine.command, ...Object.values(min.hooks).flat().flatMap((e) => e.hooks.map((h) => h.command))];
+  assert.strictEqual(minCommands.length, 3);
+  const minRel = ['statusline/statusline.js', 'hooks/usage-limit-save.js', 'hooks/usage-limit-save.js'];
   minCommands.forEach((c, i) => {
     const out = spawnSync(sh, ['-c', c], { encoding: 'utf8' });
     assert.ok(out.stdout.startsWith(marker + ':' + minRel[i]), `minimal command wrong: ${c}

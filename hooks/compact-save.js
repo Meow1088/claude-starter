@@ -70,7 +70,7 @@ function run(raw, dir = outDir(), now = new Date()) {
 
   fs.mkdirSync(dir, { recursive: true });
   const p = path.join(dir, fileName(input.session_id, now));
-  fs.writeFileSync(p, head + summary + '\n', { encoding: 'utf8', flag: 'wx' }); // wx: never overwrite
+  fs.writeFileSync(p, head + summary + '\n', { encoding: 'utf8', flag: 'wx', mode: 0o600 }); // wx: never overwrite; owner-only where the OS honours it
   try { prune(dir, now); } catch { /* retention must never fail the save */ }
   return p;
 }

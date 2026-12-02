@@ -2,7 +2,7 @@
 // Prints the settings.json snippet for this clone. NEVER writes settings.json or anything else.
 //   node install.js          checks node/python, prints the snippet and what to do with it
 //   node install.js --json   prints only the JSON (pipe-friendly)
-//   node install.js --minimal   the short snippet: statusLine + the Stop hook (usage-limit-save). Works with --json
+//   node install.js --minimal   the short snippet: statusLine + usage-limit-save (Stop and PostToolUse). Works with --json
 'use strict';
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -18,13 +18,13 @@ const full = {
   statusLine: { type: 'command', command: run('statusline/statusline.js') },
   hooks: {
     PreToolUse: [{ matcher: 'Bash|PowerShell', ...entry(hook('guard-commands.js')) }],
-    PostToolUse: [{ matcher: '*', ...entry(hook('session-size-monitor.js')) }],
+    PostToolUse: [{ matcher: '*', ...entry(hook('session-size-monitor.js')) }, { matcher: '*', ...entry(hook('usage-limit-save.js')) }],
     PostCompact: [entry(hook('compact-save.js'))],
     Stop: [entry(hook('usage-limit-save.js'))],
   },
 };
 
-const minimal = { statusLine: full.statusLine, hooks: { Stop: full.hooks.Stop } };
+const minimal = { statusLine: full.statusLine, hooks: { PostToolUse: [full.hooks.PostToolUse[1]], Stop: full.hooks.Stop } };
 const isMinimal = process.argv.includes('--minimal');
 const snippet = isMinimal ? minimal : full;
 

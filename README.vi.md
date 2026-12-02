@@ -97,7 +97,7 @@ Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
 | `statusline/statusline.js` | thanh trạng thái | Hiện model và effort, % context, chi phí phiên, cache đọc và tỉ lệ trúng, các model đã chạy trong phiên (kể cả subagent), hạn mức 5h / 7d / tuần theo model. Hạn mức tuần theo model không có trong dữ liệu Claude Code đưa cho thanh trạng thái, nên script đọc nó từ endpoint nêu ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư). Mỗi lần các % này đổi, script ghi một dòng log. |
-| `hooks/usage-limit-save.js` | Stop | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Mỗi phiên và mỗi kỳ hạn mức chỉ một lần. |
+| `hooks/usage-limit-save.js` | Stop, PostToolUse | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Ở PostToolUse nó bắt kịp một lượt dài trước khi hạn mức cắt ngang. Mỗi phiên và mỗi kỳ hạn mức chỉ một lần. |
 
 **Có thêm trong đoạn cấu hình đầy đủ** (`node install.js`):
 
@@ -111,7 +111,7 @@ Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
 | `tools/usage-report.js` | chạy tay | Đọc log của thanh trạng thái và cho biết mỗi phiên đã dùng bao nhiêu của từng hạn mức. |
-| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn, đường dẫn đặt trong dấu nháy đơn nên `$` và dấu backtick trong đó không gây hại. Không ghi file nào. `--minimal` chỉ in thanh trạng thái và hook Stop. `--json` chỉ in phần JSON. |
+| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn, đường dẫn đặt trong dấu nháy đơn nên `$` và dấu backtick trong đó không gây hại. Không ghi file nào. `--minimal` chỉ in thanh trạng thái và hook bàn giao khi sắp hết hạn mức (Stop và PostToolUse). `--json` chỉ in phần JSON. |
 | `run-tests.js` | chạy tay | Chạy test của mọi phần. |
 
 Vì sao chọn các ngưỡng này? Chi phí mỗi lượt tăng theo độ dài context, vì mỗi lượt phải đọc lại toàn bộ context đã cache. Trên các phiên của tác giả, mở phiên mới chỉ có lời khi còn hơn khoảng 12 lượt việc. Số liệu ở [docs/measurements.vi.md](docs/measurements.vi.md), đo trên phiên của một người dùng.
@@ -182,7 +182,7 @@ Các phần này không cần cho việc theo dõi hạn mức. Đoạn cấu h�
 
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
-| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) và `git commit -a` khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
 | `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB, không có link chết, không có file mồ côi. |
 | `memory/templates/` | không | Mẫu ngắn `CLAUDE.md`, `STATUS.md` và `QUIRKS.md` cho một project. |
 
@@ -219,7 +219,7 @@ python memory/memcheck.py
 
 Cập nhật: chạy `git pull` trong thư mục clone rồi khởi động lại Claude Code. Nếu đã dời thư mục, chạy lại `node install.js` và sửa đường dẫn.
 
-Gỡ: xoá mục `statusLine` và bốn mục hook khỏi `settings.json`, khởi động lại Claude Code, rồi xoá thư mục clone. Muốn xoá cả dữ liệu thì xoá các file liệt kê ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư).
+Gỡ: xoá mục `statusLine` và các mục hook của bộ kit khỏi `settings.json`, khởi động lại Claude Code, rồi xoá thư mục clone. Muốn xoá cả dữ liệu thì xoá các file liệt kê ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư).
 
 ## Đóng góp
 
