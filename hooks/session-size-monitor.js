@@ -39,9 +39,8 @@
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { scanIncremental, cacheKey } = require('../lib/state.js');
+const { statePath, scanIncremental, cacheKey } = require('../lib/state.js');
 
 const DEFAULTS = {
   msgWarn: 45,
@@ -153,7 +152,7 @@ function evaluate(stats) {
 }
 
 function warnStatePath(sid) {
-  return path.join(os.tmpdir(), `session-size-${sid}.json`);
+  return statePath(`session-size-${sid}.json`);
 }
 
 function readWarnState(sid) {

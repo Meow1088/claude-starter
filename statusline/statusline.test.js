@@ -73,12 +73,13 @@ assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
 // Limits line: per-model weekly limit comes from the usage cache; every line fits a 46-col phone terminal.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
-  // Temp dir and config dir both point at `dir`: rate_limits input makes statusline.js write a snapshot and a
-  // usage log, and those must never land in the real ones (usage-limit-save.js acts on the snapshot).
-  const env = { ...process.env, TEMP: dir, TMP: dir, TMPDIR: dir, CLAUDE_CONFIG_DIR: dir };
+  // The config dir points at `dir`: rate_limits input makes statusline.js write a snapshot and a usage log under it,
+  // and those must never land in the real ones (usage-limit-save.js acts on the snapshot).
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: dir };
   delete env.STATUSLINE_MODEL_LIMITS;
+  fs.mkdirSync(path.join(dir, "session-data", "state"), { recursive: true });
   const run = (cache, extraEnv = {}) => {
-    fs.writeFileSync(path.join(dir, "claude-usage-api.json"), JSON.stringify(cache));
+    fs.writeFileSync(path.join(dir, "session-data", "state", "claude-usage-api.json"), JSON.stringify(cache));
     const now = Math.floor(Date.now() / 1000);
     const input = { model: { display_name: "Fable 5.2" }, effort: { level: "medium" },
       context_window: { used_percentage: 100, context_window_size: 1e6, current_usage: { cache_read_input_tokens: 987654 } },
@@ -102,7 +103,7 @@ assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
     assert.strictEqual(lines[0], "Fable 5.2•medium 100%/1M $123.456");
     assert.strictEqual(lines[1], "R988k CH98.5%");
     assert.match(lines[2], /^5h 100% ↻ 4h3[89]m · 7d 100% ↻ 6d2[23]h · Fa 100%$/);
-    assert.ok(fs.existsSync(path.join(dir, "claude-rate-limits.json")), "snapshot must go to the test temp dir");
+    assert.ok(fs.existsSync(path.join(dir, "session-data", "state", "claude-rate-limits.json")), "snapshot must go to the config dir state folder");
     for (const l of lines) assert.ok(l.length <= 44, `too wide for a phone: ${l.length} "${l}"`);
     // The first render logs one line that carries the per-model value; the same numbers again log nothing.
     assert.strictEqual(logLines().length, 1);

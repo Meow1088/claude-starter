@@ -4,7 +4,7 @@
  *
  * When a plan limit (5h / 7d) is nearly used up, makes Claude save its work before being cut off.
  * Hook input has NO rate_limits, so statusline.js writes a snapshot to
- * <tmpdir>/claude-rate-limits.json and this hook reads it back.
+ * <config dir>/session-data/state/claude-rate-limits.json and this hook reads it back.
  *
  * Fires once per (session, window, reset period). stop_hook_active = true -> stay silent
  * (Claude is only continuing because this hook blocked; never block twice in a row).
@@ -16,6 +16,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { statePath } = require('../lib/state.js');
 
 // Percent USED. The weekly threshold is 99 because a single session can use a whole percent of the week:
 // firing earlier would interrupt work that still fits; firing at 99 leaves room for one last save.
@@ -24,11 +25,11 @@ const THRESHOLD_7D = 99;
 const THRESHOLDS = { five_hour: THRESHOLD_5H, seven_day: THRESHOLD_7D };
 const LABEL = { five_hour: '5h', seven_day: '7d' };
 
-const snapshotPath = () => path.join(os.tmpdir(), 'claude-rate-limits.json');
+const snapshotPath = () => statePath('claude-rate-limits.json');
 
-function statePath(sessionId) {
+function firedPath(sessionId) {
   const safe = String(sessionId || 'nosid').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'nosid';
-  return path.join(os.tmpdir(), `usage-limit-save-${safe}.json`);
+  return statePath(`usage-limit-save-${safe}.json`);
 }
 
 function readJson(p, fallback) {
@@ -70,7 +71,7 @@ function run(raw, nowSec = Date.now() / 1000) {
   const snap = readJson(snapshotPath(), null);
   if (!snap) return null;
 
-  const sp = statePath(input.session_id);
+  const sp = firedPath(input.session_id);
   const fired = readJson(sp, []);
   const hits = due(snap.rate_limits, fired, nowSec);
   if (!hits.length) return null;
@@ -94,6 +95,15 @@ if (require.main === module) {
     assert.deepStrictEqual(due(undefined, [], now), []);
     assert.strictEqual(run(JSON.stringify({ stop_hook_active: true, session_id: 'x' })), null, 'no block loop');
     assert.ok(/handoff-\d{4}-\d{2}-\d{2}\.md/.test(message(due(lim(95, 10), [], now), now)));
+    // Snapshot (written by the statusline) and per-session state both live in <config dir>/session-data/state/, never in tmpdir.
+    const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'uls-'));
+    process.env.CLAUDE_CONFIG_DIR = cfg;
+    fs.writeFileSync(statePath('claude-rate-limits.json'), JSON.stringify({ rate_limits: lim(95, 10) }));
+    const first = run(JSON.stringify({ session_id: 'sid1' }), now);
+    assert.ok(first && JSON.parse(first).decision === 'block', 'snapshot in the state dir -> blocks');
+    assert.strictEqual(run(JSON.stringify({ session_id: 'sid1' }), now), null, 'fires once per session');
+    assert.ok(fs.existsSync(path.join(cfg, 'session-data', 'state', 'usage-limit-save-sid1.json')));
+    fs.rmSync(cfg, { recursive: true, force: true });
     console.log('usage-limit-save selftest OK');
   } else {
     let buf = '';

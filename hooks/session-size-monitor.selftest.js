@@ -135,5 +135,9 @@ eq(run('missing', path.join(tmp, 'does-not-exist.jsonl')), '', 'missing transcri
 eq(execFileSync(process.execPath, [HOOK], { input: '{}', encoding: 'utf8', env: HERMETIC }).trim(),
   '', 'no transcript_path -> no crash');
 
+// --- State files live in <config dir>/session-data/state/, not loose in tmpdir ---
+ok(fs.existsSync(path.join(tmp, 'session-data', 'state', 'session-size-deb.json')), 'debounce state is in the state dir');
+ok(!fs.readdirSync(tmp).some((f) => f.startsWith('session-size-')), 'no session-size file in the temp dir');
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('session-size-monitor selftest: OK (' + n + ' assertions)');

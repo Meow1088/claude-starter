@@ -123,7 +123,7 @@ Màu: xanh dưới 70%, vàng từ 70%, đỏ từ 90%. Trong mẫu trên mỗi 
 - **Token OAuth của bạn**: yêu cầu gửi token trong `<thư mục cấu hình>/.credentials.json` tới `api.anthropic.com` và chỉ tới đó. Script không ghi token ra đâu cả. Cache chỉ lưu kết quả và một mã băm 12 ký tự của token, để không bao giờ hiện số của tài khoản khác.
 - **Bật sẵn**: đặt `STATUSLINE_MODEL_LIMITS=0` để tắt. Khi đó thanh trạng thái không gọi mạng và chỉ hiện 5h, 7d.
 - **memcheck chạy lệnh**: `memory/memcheck.py` dùng bash chạy từng dòng `check:` trong file memory. Quy ước yêu cầu các lệnh này chỉ đọc, nhưng memcheck không ép được. Claude sửa được file memory, nên hãy đọc các dòng `check:` mới trước khi chạy memcheck.
-- **File được ghi**: `~/.claude/session-data/usage-limits-<host>.jsonl` (log hạn mức), `~/.claude/session-data/compact/` (tóm tắt khi nén), ghi chú bàn giao `~/.claude/session-data/handoff-<ngày>.md`, và trong thư mục tạm (`%TEMP%` trên Windows, `/tmp` nơi khác): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<mã phiên>.json` và `usage-limit-save-<mã phiên>.json`.
+- **File được ghi**: `~/.claude/session-data/usage-limits-<host>.jsonl` (log hạn mức), `~/.claude/session-data/compact/` (tóm tắt khi nén), ghi chú bàn giao `~/.claude/session-data/handoff-<ngày>.md`, và trong `~/.claude/session-data/state/` (tạo với quyền 0700 nơi hệ điều hành hỗ trợ; không ghi gì vào thư mục tạm dùng chung): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<mã phiên>.json`, `usage-limit-save-<mã phiên>.json` và `scan-monitor-*.json` / `scan-models-*.json` (vị trí đã đọc của transcript, để mỗi lần chạy chỉ đọc dòng mới). Tất cả nằm dưới `$CLAUDE_CONFIG_DIR` nếu biến này được đặt. Các cache quét không tự dọn; xoá thư mục `state/` lúc nào cũng được.
 
 Phát hiện lỗi bảo mật? Báo riêng qua tab **Security** của repo (Report a vulnerability), đừng mở issue công khai.
 
@@ -139,7 +139,7 @@ Phát hiện lỗi bảo mật? Báo riêng qua tab **Security** của repo (Rep
 | `SESSION_SIZE_MSG_CRIT` | 70 | Số tin nhắn người dùng trước cảnh báo mạnh. |
 | `SESSION_SIZE_TOKEN_WARN` | 150000 | Số token context trước cảnh báo đầu. |
 | `SESSION_SIZE_TOKEN_CRIT` | 180000 | Số token context trước cảnh báo mạnh. |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Nơi ghi log và bản tóm tắt (`session-data/`), và nơi đọc file thông tin đăng nhập. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Nơi ghi log, bản tóm tắt và file trạng thái (`session-data/`), và nơi đọc file thông tin đăng nhập. |
 
 Ví dụ tắt lệnh gọi mạng:
 

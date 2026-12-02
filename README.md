@@ -123,7 +123,7 @@ Read this section before you install. The kit makes one network call, runs shell
 - **Your OAuth token**: the request sends the token from `<config dir>/.credentials.json` to `api.anthropic.com` only. The script writes no token anywhere. The cache stores the result and a 12-character hash of the token, so another account's numbers are never shown.
 - **On by default**: set `STATUSLINE_MODEL_LIMITS=0` to turn the call off. The statusline then makes no network call and shows only 5h and 7d.
 - **memcheck runs commands**: `memory/memcheck.py` runs each `check:` line from your memory files with bash. The convention says those commands are read-only, but memcheck does not enforce it. Claude can edit memory files, so read new `check:` lines before you run memcheck.
-- **Files written**: `~/.claude/session-data/usage-limits-<host>.jsonl` (limit log), `~/.claude/session-data/compact/` (compaction summaries), handoff notes `~/.claude/session-data/handoff-<date>.md`, and in your temp folder (`%TEMP%` on Windows, `/tmp` elsewhere): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<session id>.json` and `usage-limit-save-<session id>.json`.
+- **Files written**: `~/.claude/session-data/usage-limits-<host>.jsonl` (limit log), `~/.claude/session-data/compact/` (compaction summaries), handoff notes `~/.claude/session-data/handoff-<date>.md`, and in `~/.claude/session-data/state/` (created with mode 0700 where the OS honours it; nothing goes to the shared temp folder): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<session id>.json`, `usage-limit-save-<session id>.json` and `scan-monitor-*.json` / `scan-models-*.json` (read offsets of transcripts, so each run reads only new lines). All of these live under `$CLAUDE_CONFIG_DIR` when it is set. The scan caches are not cleaned up automatically; delete the `state/` folder any time.
 
 Found a security problem? Report it privately through the repo's **Security** tab (Report a vulnerability), not in a public issue.
 
@@ -139,7 +139,7 @@ Set these in the `env` block of `settings.json` or in your shell:
 | `SESSION_SIZE_MSG_CRIT` | 70 | Human messages before the strong warning. |
 | `SESSION_SIZE_TOKEN_WARN` | 150000 | Context tokens before the first warning. |
 | `SESSION_SIZE_TOKEN_CRIT` | 180000 | Context tokens before the strong warning. |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Where the logs and summaries go (`session-data/`) and where the credentials file is read. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Where the logs, summaries and state files go (`session-data/`) and where the credentials file is read. |
 
 For example, to turn the network call off:
 

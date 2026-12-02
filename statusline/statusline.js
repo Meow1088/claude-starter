@@ -17,7 +17,7 @@ const until = (epochSec) => {
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
   return d ? `${d}d${h}h` : h ? `${h}h${m % 60}m` : `${m}m`;
 };
-const { configDir, scanIncremental, cacheKey } = require("../lib/state.js");
+const { configDir, statePath, scanIncremental, cacheKey } = require("../lib/state.js");
 
 function limit(name, l) {
   if (!l || typeof l.used_percentage !== "number") return `${name} ?`;
@@ -31,7 +31,7 @@ const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const USAGE_TTL_MS = 5 * 60 * 1000;      // refetch at most every 5 minutes
 const USAGE_MAX_AGE_MS = 30 * 60 * 1000; // older than this is not shown: a stale % is worse than none
 const USAGE_TIMEOUT_MS = 2500;
-const usageCachePath = () => path.join(os.tmpdir(), "claude-usage-api.json");
+const usageCachePath = () => statePath("claude-usage-api.json");
 
 /** API response -> [{ name: "Fa", percent: 78 }] for every model-scoped weekly limit. */
 function scopedLimits(api) {
@@ -126,7 +126,7 @@ function render(j, perModel = []) {
 function saveRateLimits(j, perModel = []) {
   const rl = j.rate_limits;
   if (!rl) return;
-  const snap = path.join(os.tmpdir(), "claude-rate-limits.json");
+  const snap = statePath("claude-rate-limits.json");
   const models = Object.fromEntries(perModel.map((m) => [m.name, m.percent]));
   try {
     let prev = null;
