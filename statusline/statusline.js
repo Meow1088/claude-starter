@@ -41,11 +41,26 @@ function scopedLimits(api) {
     .map((l) => ({ name: l.scope.model.display_name.slice(0, 2), percent: l.percent }));
 }
 
+const KEYCHAIN_TIMEOUT_MS = 1000;
+
+// Login from <config dir>/.credentials.json; on macOS falls back to the Keychain item Claude Code uses. Never throws.
+function readOauth() {
+  let oauth = null;
+  try { oauth = JSON.parse(fs.readFileSync(path.join(configDir(), ".credentials.json"), "utf8")).claudeAiOauth; } catch { /* no file */ }
+  if (oauth || process.platform !== "darwin") return oauth ?? null;
+  try {
+    const dir = process.env.CLAUDE_CONFIG_DIR;
+    const service = "Claude Code-credentials" + (dir ? "-" + require("crypto").createHash("sha256").update(dir.normalize("NFC")).digest("hex").slice(0, 8) : "");
+    const out = require("child_process").execFileSync("security", ["find-generic-password", "-a", "claude-code-user", "-w", "-s", service],
+      { encoding: "utf8", timeout: KEYCHAIN_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
+    return JSON.parse(out.trim()).claudeAiOauth ?? null;
+  } catch { return null; } // no item, not JSON (chunked/sealed), timeout
+}
+
 // note: when the cache is stale this blocks one render for up to USAGE_TIMEOUT_MS; refresh in a detached child if that is felt.
 async function modelLimits() {
   const file = usageCachePath();
-  let oauth = null;
-  try { oauth = JSON.parse(fs.readFileSync(path.join(configDir(), ".credentials.json"), "utf8")).claudeAiOauth; } catch { /* no login */ }
+  const oauth = readOauth();
   // The cache belongs to one token: after an account switch, another account's percentage must not show.
   const key = oauth?.accessToken ? require("crypto").createHash("sha256").update(oauth.accessToken).digest("hex").slice(0, 12) : "";
   let cache = null;

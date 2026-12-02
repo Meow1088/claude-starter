@@ -125,4 +125,34 @@ assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
   }
 }
 
+// macOS only in CI (never touch a developer's own keychain): no .credentials.json -> login comes from the Keychain item.
+if (process.platform === "darwin" && process.env.CI) {
+  const { execFileSync } = require("child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: dir };
+  delete env.STATUSLINE_MODEL_LIMITS;
+  const sha = (s) => require("crypto").createHash("sha256").update(s).digest("hex");
+  const service = "Claude Code-credentials-" + sha(dir.normalize("NFC")).slice(0, 8); // unique per run
+  const setItem = (v) => execFileSync("security", ["add-generic-password", "-U", "-a", "claude-code-user", "-s", service, "-w", v]);
+  fs.mkdirSync(path.join(dir, "session-data", "state"), { recursive: true });
+  const fresh = { key: sha("tokK").slice(0, 12), at: Date.now(), okAt: Date.now(), limits: [{ name: "Fa", percent: 100 }] };
+  const line3 = () => {
+    fs.writeFileSync(path.join(dir, "session-data", "state", "claude-usage-api.json"), JSON.stringify(fresh));
+    const now = Math.floor(Date.now() / 1000);
+    const input = { model: { display_name: "Fable 5.2" }, rate_limits: { five_hour: { used_percentage: 1, resets_at: now + 3600 }, seven_day: { used_percentage: 1, resets_at: now + 86400 } } };
+    const out = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")], { input: JSON.stringify(input), encoding: "utf8", env });
+    assert.strictEqual(out.status, 0, out.stderr);
+    return out.stdout.replace(/\x1b\[[0-9;]*m/g, "").trimEnd().split("\n")[2];
+  };
+  try {
+    setItem(JSON.stringify({ claudeAiOauth: { accessToken: "tokK", expiresAt: 1 } }));
+    assert.match(line3(), /Fa 100%/);
+    setItem("sealed:abc"); // not JSON -> no login -> no per-model column
+    assert.ok(!line3().includes("Fa"));
+  } finally {
+    try { execFileSync("security", ["delete-generic-password", "-a", "claude-code-user", "-s", service], { stdio: "ignore" }); } catch { /* already gone */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 process.stdout.write("statusline ok\n");
