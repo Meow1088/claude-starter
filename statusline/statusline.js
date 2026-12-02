@@ -31,6 +31,14 @@ const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const USAGE_TTL_MS = 5 * 60 * 1000;      // refetch at most every 5 minutes
 const USAGE_MAX_AGE_MS = 30 * 60 * 1000; // older than this is not shown: a stale % is worse than none
 const USAGE_TIMEOUT_MS = 2500;
+const RETRY_AFTER_MAX_MS = 60 * 60 * 1000; // a 429 asking for longer than this waits only this long
+
+/** Retry-After header (seconds or HTTP date) -> ms to wait, clamped to [0, RETRY_AFTER_MAX_MS]; missing or bad -> 0. */
+function retryAfterMs(h, now = Date.now()) {
+  if (!h) return 0;
+  const ms = /^\d+$/.test(h.trim()) ? Number(h) * 1000 : Date.parse(h) - now;
+  return Number.isFinite(ms) ? Math.min(Math.max(ms, 0), RETRY_AFTER_MAX_MS) : 0;
+}
 const usageCachePath = () => statePath("claude-usage-api.json");
 
 /** API response -> [{ name: "Fa", percent: 78 }] for every model-scoped weekly limit. */
@@ -92,6 +100,8 @@ async function modelLimits() {
           signal: AbortSignal.timeout(USAGE_TIMEOUT_MS),
         });
         if (r.ok) { next.limits = scopedLimits(await r.json()); next.okAt = Date.now(); }
+        // 429: push the next attempt out to what the server asked for (idea from ccstatusline), never sooner than the TTL.
+        else if (r.status === 429) next.at += Math.max(0, retryAfterMs(r.headers.get("retry-after")) - USAGE_TTL_MS);
       }
     } catch { /* offline, timeout, shape changed: keep the last good value until it ages out */ }
     try { fs.writeFileSync(file, JSON.stringify(next)); } catch { /* best effort */ }
