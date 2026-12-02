@@ -1,0 +1,229 @@
+#!/usr/bin/env node
+/**
+ * Session Size Monitor - PostToolUse hook
+ *
+ * A cost brake. It only speaks up when a session is long/heavy by two absolute measures:
+ *   1. Number of human messages (human turns).
+ *   2. Context tokens loaded on the latest turn
+ *      = input_tokens + cache_read_input_tokens + cache_creation_input_tokens.
+ *
+ * Default thresholds (overridable via env):
+ *   - Messages:  WARN >= 45   | CRIT >= 70
+ *   - Tokens:    WARN >= 150K | CRIT >= 180K
+ *
+ * Where these two numbers come from: NOT the context window (a 1M window was measured
+ * working fine at 412K in one session). It is a COST brake: measured on the author's sessions,
+ * 25/09/2026, over 4,695 turns, $/turn rises monotonically with context - $0.106 at 50-100K,
+ * $0.137 at 150-200K, $0.216 at 350-400K (cache_read re-reads the whole context every turn).
+ * There was NO evidence that long sessions make the model repeat itself (0.0% duplicate tool
+ * calls above 150K).
+ *
+ * Break-even for opening a fresh session is about 12 turns (measured on the author's sessions):
+ * cache_creation warm-up median $0.67, saving ~$0.056/turn. Under ~12 turns left, continuing is
+ * CHEAPER - so the message only suggests switching when the work is done, and deliberately does
+ * NOT show the token count to the model (seeing the remaining budget makes a model wrap up early).
+ *
+ * Not the same thing as the rolling 5h plan limit - the statusline covers that.
+ *
+ * Env override:
+ *   SESSION_SIZE_MONITOR=0          -> turn the hook off
+ *   SESSION_SIZE_MSG_WARN=45
+ *   SESSION_SIZE_MSG_CRIT=70
+ *   SESSION_SIZE_TOKEN_WARN=150000
+ *   SESSION_SIZE_TOKEN_CRIT=180000
+ *
+ * Debounced: repeats only when the level rises, or after every 10 tool calls at the same level.
+ * Below the thresholds it prints nothing (pass-through).
+ */
+
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const DEFAULTS = {
+  msgWarn: 45,
+  msgCrit: 70,
+  tokenWarn: 150_000,
+  tokenCrit: 180_000,
+};
+const DEBOUNCE_CALLS = 10;
+
+function envInt(name, fallback) {
+  const v = process.env[name];
+  if (v === undefined || v === null || String(v).trim() === '') return fallback;
+  const n = parseInt(String(v).trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function isDisabled() {
+  const v = String(process.env.SESSION_SIZE_MONITOR || '').trim().toLowerCase();
+  return ['0', 'false', 'no', 'off', 'disabled'].includes(v);
+}
+
+function sanitizeSessionId(id) {
+  if (!id || typeof id !== 'string') return null;
+  const clean = id.replace(/[^a-zA-Z0-9_-]/g, '');
+  return clean.length ? clean.slice(0, 64) : null;
+}
+
+/** Read all of stdin (JSON from Claude Code). */
+function readStdin() {
+  try {
+    return fs.readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Scan the transcript JSONL -> { humanMessages, contextTokens }.
+ * contextTokens comes from the usage of the last assistant message.
+ */
+function scanTranscript(transcriptPath) {
+  let humanMessages = 0;
+  let contextTokens = 0;
+  let raw;
+  try {
+    raw = fs.readFileSync(transcriptPath, 'utf8');
+  } catch {
+    return { humanMessages: 0, contextTokens: 0 };
+  }
+
+  for (const line of raw.split('\n')) {
+    const s = line.trim();
+    if (!s) continue;
+    let o;
+    try {
+      o = JSON.parse(s);
+    } catch {
+      continue;
+    }
+    if (o.type === 'user' && isHumanMessage(o)) humanMessages += 1;
+
+    const usage = o && o.message && o.message.usage;
+    if (usage) {
+      const t =
+        (usage.input_tokens || 0) +
+        (usage.cache_read_input_tokens || 0) +
+        (usage.cache_creation_input_tokens || 0);
+      if (t > 0) contextTokens = t; // keep the latest usage
+    }
+  }
+  return { humanMessages, contextTokens };
+}
+
+/** Tell a real human message from a tool_result (which also carries role 'user'). */
+function isHumanMessage(o) {
+  const content = o.message && o.message.content;
+  if (typeof content === 'string') return content.trim().length > 0;
+  if (Array.isArray(content)) {
+    const hasToolResult = content.some((b) => b && b.type === 'tool_result');
+    if (hasToolResult) return false;
+    return content.some((b) => b && b.type === 'text' && String(b.text || '').trim().length > 0);
+  }
+  return false;
+}
+
+/** Returns { level: 0|1|2, message } - 0 = below the thresholds. */
+function evaluate(stats) {
+  const msgWarn = envInt('SESSION_SIZE_MSG_WARN', DEFAULTS.msgWarn);
+  const msgCrit = envInt('SESSION_SIZE_MSG_CRIT', DEFAULTS.msgCrit);
+  const tokWarn = envInt('SESSION_SIZE_TOKEN_WARN', DEFAULTS.tokenWarn);
+  const tokCrit = envInt('SESSION_SIZE_TOKEN_CRIT', DEFAULTS.tokenCrit);
+
+  const { humanMessages: m, contextTokens: t } = stats;
+
+  if (t >= tokCrit || m >= msgCrit) {
+    return {
+      level: 2,
+      message:
+        `VERY LONG SESSION (${m} messages). ` +
+        `If the current task is done: write a handoff note and open a new session, or run /compact.`,
+    };
+  }
+  if (t >= tokWarn || m >= msgWarn) {
+    return {
+      level: 1,
+      message:
+        `Long session (${m} messages). ` +
+        `If you are about to switch tasks, save notes or compact the context; if you are mid-task, carry on.`,
+    };
+  }
+  return { level: 0, message: '' };
+}
+
+function warnStatePath(sid) {
+  return path.join(os.tmpdir(), `session-size-${sid}.json`);
+}
+
+function readWarnState(sid) {
+  try {
+    return JSON.parse(fs.readFileSync(warnStatePath(sid), 'utf8'));
+  } catch {
+    return { lastLevel: 0, calls: 0 };
+  }
+}
+
+function writeWarnState(sid, state) {
+  try {
+    fs.writeFileSync(warnStatePath(sid), JSON.stringify(state), 'utf8');
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Decide whether to emit a warning this time (debounce). */
+function shouldEmit(sid, level) {
+  const prev = readWarnState(sid);
+  if (level === 0) {
+    writeWarnState(sid, { lastLevel: 0, calls: 0 });
+    return false;
+  }
+  if (level > prev.lastLevel) {
+    writeWarnState(sid, { lastLevel: level, calls: 0 });
+    return true;
+  }
+  const calls = (prev.calls || 0) + 1;
+  if (calls >= DEBOUNCE_CALLS) {
+    writeWarnState(sid, { lastLevel: level, calls: 0 });
+    return true;
+  }
+  writeWarnState(sid, { lastLevel: level, calls });
+  return false;
+}
+
+function main() {
+  if (isDisabled()) return;
+
+  let input = {};
+  try {
+    input = JSON.parse(readStdin() || '{}');
+  } catch {
+    return;
+  }
+
+  const transcriptPath = input.transcript_path || process.env.CLAUDE_TRANSCRIPT_PATH;
+  if (!transcriptPath) return;
+
+  const sid =
+    sanitizeSessionId(input.session_id) ||
+    sanitizeSessionId(process.env.CLAUDE_SESSION_ID) ||
+    'default';
+
+  const stats = scanTranscript(transcriptPath);
+  const { level, message } = evaluate(stats);
+
+  if (!shouldEmit(sid, level)) return;
+
+  const output = {
+    hookSpecificOutput: {
+      hookEventName: 'PostToolUse',
+      additionalContext: message,
+    },
+  };
+  process.stdout.write(JSON.stringify(output));
+}
+
+main();

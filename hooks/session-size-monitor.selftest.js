@@ -1,0 +1,106 @@
+'use strict';
+/**
+ * Self-check for session-size-monitor. Run: node hooks/session-size-monitor.selftest.js
+ *
+ * Runs the REAL hook through stdin instead of require()-ing it, because the hook calls main()
+ * on load and exports nothing - not worth changing production code just to make it testable.
+ */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const HOOK = path.join(__dirname, 'session-size-monitor.js');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sesssize-'));
+// The hook keeps its debounce state in os.tmpdir() -> point the child's tmpdir at `tmp`
+// so every run starts clean and the previous run's level cannot silence it.
+const HERMETIC = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp };
+// This test asserts the DEFAULT thresholds -> drop any override from the runner's shell,
+// otherwise someone who set SESSION_SIZE_* would see a bogus failure.
+for (const k of Object.keys(HERMETIC)) if (k.startsWith('SESSION_SIZE')) delete HERMETIC[k];
+
+let n = 0;
+const eq = (a, b, m) => { assert.strictEqual(a, b, m); n += 1; };
+const ok = (c, m) => { assert.ok(c, m); n += 1; };
+
+/** Fake transcript JSONL: `msgs` real human messages + a final usage of `tokens`. */
+function transcript(name, msgs, tokens) {
+  const lines = [];
+  for (let i = 0; i < msgs; i += 1) {
+    lines.push(JSON.stringify({ type: 'user', message: { content: 'question ' + i } }));
+  }
+  // a tool_result also carries role 'user' -> must NOT count as a human message
+  lines.push(JSON.stringify({
+    type: 'user', message: { content: [{ type: 'tool_result', content: 'x' }] },
+  }));
+  lines.push(JSON.stringify({
+    type: 'assistant',
+    message: { usage: { input_tokens: 10, cache_read_input_tokens: Math.max(0, tokens - 10) } },
+  }));
+  const p = path.join(tmp, name + '.jsonl');
+  fs.writeFileSync(p, lines.join('\n'));
+  return p;
+}
+
+function run(sid, file, env) {
+  return execFileSync(process.execPath, [HOOK], {
+    input: JSON.stringify({ session_id: sid, transcript_path: file }),
+    encoding: 'utf8',
+    env: { ...HERMETIC, ...(env || {}) },
+  }).trim();
+}
+const ctx = (out) => (out ? JSON.parse(out).hookSpecificOutput.additionalContext : '');
+const isCrit = (out) => ctx(out).includes('VERY LONG');
+const isWarn = (out) => ctx(out).length > 0 && !isCrit(out);
+
+// --- Below the thresholds: completely silent (pass-through) ---
+eq(run('quiet', transcript('q', 10, 50000)), '', 'below both thresholds -> prints nothing');
+
+// --- Token thresholds 150K / 180K ---
+eq(run('t149', transcript('t149', 10, 149999)), '', '149,999 tokens -> no warning yet');
+ok(isWarn(run('t150', transcript('t150', 10, 150000))), '150,000 tokens -> WARN');
+ok(isCrit(run('t180', transcript('t180', 10, 180000))), '180,000 tokens -> CRIT');
+
+// --- Message thresholds 45 / 70 (low tokens so only the message count triggers) ---
+eq(run('m44', transcript('m44', 44, 1000)), '', '44 messages -> no warning yet');
+ok(isWarn(run('m45', transcript('m45', 45, 1000))), '45 messages -> WARN');
+ok(isCrit(run('m70', transcript('m70', 70, 1000))), '70 messages -> CRIT');
+
+// --- tool_result must not count as a human message ---
+// transcript() always adds one tool_result line; if it were counted, 44 would become 45.
+eq(run('m44b', transcript('m44b', 44, 1000)), '', 'tool_result does not count as a human message');
+
+// --- 1M window: 412K was really measured in one session; must run cleanly ---
+const big = run('big', transcript('big', 10, 412144));
+ok(isCrit(big), '412,144 tokens -> CRIT, no crash');
+
+// --- The message deliberately omits token counts (seeing the remaining budget makes a model wrap up early) ---
+ok(!/\d{4,}/.test(ctx(big)), 'message must not leak token counts to the model');
+
+// --- Debounce: same level, second call is silent ---
+const sid = 'deb';
+const f150 = transcript('deb150', 10, 150000);
+ok(isWarn(run(sid, f150)), 'first WARN -> warns');
+eq(run(sid, f150), '', 'still WARN -> silent (debounce)');
+
+// --- Escalating a level warns immediately, no debounce ---
+ok(isCrit(run(sid, transcript('deb180', 10, 180000))), 'WARN -> CRIT warns at once');
+
+// --- Env override of thresholds ---
+eq(run('ovr', f150, { SESSION_SIZE_TOKEN_WARN: '500000', SESSION_SIZE_TOKEN_CRIT: '600000' }),
+  '', 'raised thresholds via env -> silent at 150K');
+
+// --- Turn the hook off ---
+eq(run('off', transcript('off', 99, 999999), { SESSION_SIZE_MONITOR: '0' }), '',
+  'SESSION_SIZE_MONITOR=0 -> off');
+
+// --- Bad input must not crash ---
+eq(execFileSync(process.execPath, [HOOK], { input: 'not json', encoding: 'utf8', env: HERMETIC }).trim(),
+  '', 'garbage stdin -> no crash');
+eq(run('missing', path.join(tmp, 'does-not-exist.jsonl')), '', 'missing transcript -> no crash');
+eq(execFileSync(process.execPath, [HOOK], { input: '{}', encoding: 'utf8', env: HERMETIC }).trim(),
+  '', 'no transcript_path -> no crash');
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log('session-size-monitor selftest: OK (' + n + ' assertions)');

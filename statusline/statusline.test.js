@@ -1,0 +1,97 @@
+// Self-check for statusline.js. Run: node statusline/statusline.test.js
+const assert = require("assert");
+const { spawnSync } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const line = (model) => JSON.stringify({ type: "assistant", message: { model, content: [{ type: "text", text: "x" }] } });
+
+function badge(main, subs = []) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
+  try {
+    const transcript = path.join(dir, "sid.jsonl");
+    fs.writeFileSync(transcript, main.join("\n") + "\n");
+    if (subs.length) {
+      fs.mkdirSync(path.join(dir, "sid", "subagents"), { recursive: true });
+      subs.forEach((s, i) => fs.writeFileSync(path.join(dir, "sid", "subagents", `agent-${i}.jsonl`), s.join("\n") + "\n"));
+    }
+    const r = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")],
+      { input: JSON.stringify({ transcript_path: transcript }), encoding: "utf8" });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const m = r.stdout.replace(/\x1b\[[0-9;]*m/g, "").match(/\[((?:[A-Z][a-z]+ ?)+)\]/);
+    return m ? m[1] : "";
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const OP = "claude-opus-5-5", SO = "claude-sonnet-5-5", HA = "claude-haiku-5-5";
+
+// Main + subagents, fixed order regardless of who ran first.
+assert.strictEqual(badge([line(OP)], [[line(HA)], [line(SO)]]), "Op So Ha");
+// Internal entries are not models that worked: synthetic errors, the advisor tool's request shape.
+const shape = JSON.stringify({ type: "api-request-shape", shape: { tools: [{ name: "advisor", model: OP }] } });
+assert.strictEqual(badge([line(HA), line("<synthetic>"), shape]), "Ha");
+// Broken lines or a missing transcript must not take the statusline down.
+assert.strictEqual(badge(['{"type":"assistant",broken', line(OP)]), "Op");
+const r = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")],
+  { input: JSON.stringify({ transcript_path: path.join(os.tmpdir(), "no-such-sl.jsonl") }), encoding: "utf8" });
+assert.strictEqual(r.status, 0);
+assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
+
+// Limits line: per-model weekly limit comes from the usage cache; every line fits a 46-col phone terminal.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
+  // Temp dir and config dir both point at `dir`: rate_limits input makes statusline.js write a snapshot and a
+  // usage log, and those must never land in the real ones (usage-limit-save.js acts on the snapshot).
+  const env = { ...process.env, TEMP: dir, TMP: dir, TMPDIR: dir, CLAUDE_CONFIG_DIR: dir };
+  delete env.STATUSLINE_MODEL_LIMITS;
+  const run = (cache, extraEnv = {}) => {
+    fs.writeFileSync(path.join(dir, "claude-usage-api.json"), JSON.stringify(cache));
+    const now = Math.floor(Date.now() / 1000);
+    const input = { model: { display_name: "Fable 5.2" }, effort: { level: "medium" },
+      context_window: { used_percentage: 100, context_window_size: 1e6, current_usage: { cache_read_input_tokens: 987654 } },
+      prompt_cache: { hit_ratio: 0.985 }, cost: { total_cost_usd: 123.456 },
+      rate_limits: { five_hour: { used_percentage: 100, resets_at: now + 4 * 3600 + 39 * 60 },
+        seven_day: { used_percentage: 100, resets_at: now + 6 * 86400 + 23 * 3600 } } };
+    const out = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")],
+      { input: JSON.stringify(input), encoding: "utf8", env: { ...env, ...extraEnv } });
+    assert.strictEqual(out.status, 0, out.stderr);
+    return out.stdout.replace(/\x1b\[[0-9;]*m/g, "").trimEnd().split("\n");
+  };
+  const logFile = path.join(dir, "session-data", `usage-limits-${os.hostname()}.jsonl`);
+  const logLines = () => fs.readFileSync(logFile, "utf8").trim().split("\n");
+  try {
+    // Expired token: statusline never fetches in the test, only reads the cache tied to this token.
+    fs.writeFileSync(path.join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "tokA", expiresAt: 1 } }));
+    const key = require("crypto").createHash("sha256").update("tokA").digest("hex").slice(0, 12);
+    const fresh = { key, at: Date.now(), okAt: Date.now(), limits: [{ name: "Fa", percent: 100 }] };
+    const lines = run(fresh);
+    assert.strictEqual(lines.length, 3);
+    assert.strictEqual(lines[0], "Fable 5.2•medium 100%/1M $123.456");
+    assert.strictEqual(lines[1], "R988k CH98.5%");
+    assert.match(lines[2], /^5h 100% ↻ 4h3[89]m · 7d 100% ↻ 6d2[23]h · Fa 100%$/);
+    assert.ok(fs.existsSync(path.join(dir, "claude-rate-limits.json")), "snapshot must go to the test temp dir");
+    for (const l of lines) assert.ok(l.length <= 44, `too wide for a phone: ${l.length} "${l}"`);
+    // The first render logs one line that carries the per-model value; the same numbers again log nothing.
+    assert.strictEqual(logLines().length, 1);
+    assert.deepStrictEqual(JSON.parse(logLines()[0]).models, { Fa: 100 });
+    run(fresh);
+    assert.strictEqual(logLines().length, 1, "unchanged -> no new log line");
+    // Only the per-model % changed -> a new log line.
+    run({ ...fresh, limits: [{ name: "Fa", percent: 99 }] });
+    assert.strictEqual(logLines().length, 2);
+    assert.deepStrictEqual(JSON.parse(logLines()[1]).models, { Fa: 99 });
+    // STATUSLINE_MODEL_LIMITS=0 -> no per-model column at all.
+    assert.ok(!run(fresh, { STATUSLINE_MODEL_LIMITS: "0" })[2].includes("Fa"));
+    // A last good value older than 30 minutes is hidden, not shown as if current (`at` fresh = no refetch).
+    assert.ok(!run({ ...fresh, okAt: Date.now() - 31 * 60 * 1000 })[2].includes("Fa"));
+    // Cache written under another account is not shown as this account's percentage.
+    assert.ok(!run({ ...fresh, key: "otheraccount" })[2].includes("Fa"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+process.stdout.write("statusline ok\n");

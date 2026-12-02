@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+/**
+ * usage-limit-save - Stop hook.
+ *
+ * When a plan limit (5h / 7d) is nearly used up, makes Claude save its work before being cut off.
+ * Hook input has NO rate_limits, so statusline.js writes a snapshot to
+ * <tmpdir>/claude-rate-limits.json and this hook reads it back.
+ *
+ * Fires once per (session, window, reset period). stop_hook_active = true -> stay silent
+ * (Claude is only continuing because this hook blocked; never block twice in a row).
+ *
+ * Self-test: node usage-limit-save.js --selftest
+ */
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+// Percent USED. The weekly threshold is 99 because a single session can use a whole percent of the week:
+// firing earlier would interrupt work that still fits; firing at 99 leaves room for one last save.
+const THRESHOLD_5H = 90;
+const THRESHOLD_7D = 99;
+const THRESHOLDS = { five_hour: THRESHOLD_5H, seven_day: THRESHOLD_7D };
+const LABEL = { five_hour: '5h', seven_day: '7d' };
+
+const snapshotPath = () => path.join(os.tmpdir(), 'claude-rate-limits.json');
+
+function statePath(sessionId) {
+  const safe = String(sessionId || 'nosid').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'nosid';
+  return path.join(os.tmpdir(), `usage-limit-save-${safe}.json`);
+}
+
+function readJson(p, fallback) {
+  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fallback; }
+}
+
+/** Windows over the threshold, still in effect (not reset), not yet fired in this session. */
+function due(limits, fired, nowSec) {
+  const out = [];
+  for (const w of Object.keys(THRESHOLDS)) {
+    const l = limits && limits[w];
+    if (!l || typeof l.used_percentage !== 'number') continue;
+    if (!(l.resets_at > nowSec)) continue; // stale snapshot, the window has already reset
+    if (l.used_percentage < THRESHOLDS[w]) continue;
+    const key = `${w}:${l.resets_at}`;
+    if (fired.includes(key)) continue;
+    out.push({ w, key, pct: l.used_percentage, resetsAt: l.resets_at });
+  }
+  return out;
+}
+
+function message(hits, nowSec) {
+  const parts = hits.map(h => {
+    const m = Math.round((h.resetsAt - nowSec) / 60);
+    const left = m >= 1440 ? `${Math.floor(m / 1440)}d${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h${m % 60}m`;
+    return `${LABEL[h.w]} limit ${h.pct}% used (resets in ${left})`;
+  });
+  const day = new Date().toISOString().slice(0, 10);
+  return `Plan limit nearly exhausted: ${parts.join(', ')}. Save your work NOW, before you are cut off: ` +
+    `write a handoff note (what is done, what is pending, the next step) to ~/.claude/session-data/handoff-${day}.md, ` +
+    `tell the user in one line that it is saved, then stop. Do not start new work.`;
+}
+
+function run(raw, nowSec = Date.now() / 1000) {
+  let input;
+  try { input = JSON.parse(raw); } catch { return null; }
+  if (input.stop_hook_active) return null;
+
+  const snap = readJson(snapshotPath(), null);
+  if (!snap) return null;
+
+  const sp = statePath(input.session_id);
+  const fired = readJson(sp, []);
+  const hits = due(snap.rate_limits, fired, nowSec);
+  if (!hits.length) return null;
+
+  try { fs.writeFileSync(sp, JSON.stringify(fired.concat(hits.map(h => h.key))), 'utf8'); } catch { /* best effort */ }
+  return JSON.stringify({ decision: 'block', reason: message(hits, nowSec) });
+}
+
+module.exports = { due, run, THRESHOLDS };
+
+if (require.main === module) {
+  if (process.argv[2] === '--selftest') {
+    const assert = require('assert');
+    const now = 1_000_000;
+    const lim = (p5, p7) => ({ five_hour: { used_percentage: p5, resets_at: now + 600 }, seven_day: { used_percentage: p7, resets_at: now + 90000 } });
+    assert.deepStrictEqual(due(lim(15, 98), [], now), [], 'below threshold -> silent');
+    assert.deepStrictEqual(due(lim(90, 99), [], now).map(h => h.w), ['five_hour', 'seven_day']);
+    assert.deepStrictEqual(due(lim(15, 99), [`seven_day:${now + 90000}`], now), [], 'already fired -> silent');
+    assert.strictEqual(due(lim(15, 99), [`seven_day:${now + 1}`], now).length, 1, 'new reset period -> fires again');
+    assert.deepStrictEqual(due({ seven_day: { used_percentage: 99, resets_at: now - 1 } }, [], now), [], 'expired snapshot -> silent');
+    assert.deepStrictEqual(due(undefined, [], now), []);
+    assert.strictEqual(run(JSON.stringify({ stop_hook_active: true, session_id: 'x' })), null, 'no block loop');
+    assert.ok(/handoff-\d{4}-\d{2}-\d{2}\.md/.test(message(due(lim(95, 10), [], now), now)));
+    console.log('usage-limit-save selftest OK');
+  } else {
+    let buf = '';
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', c => { buf += c; });
+    process.stdin.on('end', () => {
+      let out = null;
+      try { out = run(buf); } catch (e) {
+        process.stderr.write(`[Hook] usage-limit-save: ${e.message}\n`); // fail-open
+      }
+      if (!out) process.exit(0);
+      else process.stdout.write(out, () => process.exit(0));
+    });
+  }
+}

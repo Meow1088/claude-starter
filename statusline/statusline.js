@@ -1,0 +1,161 @@
+// Statusline for Claude Code (settings.json -> statusLine). Reads session JSON from stdin.
+// Three short lines (each < 46 cols so a phone terminal does not cut them):
+// 1: model/effort, context, cost. 2: cache read/hit, model badges. 3: plan limits 5h / 7d / per-model weekly (percent USED).
+// Env: STATUSLINE_MODEL_LIMITS=0 disables the per-model weekly limit fetch (the only network call).
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const ESC = "\x1b[";
+const color = (code, s) => `${ESC}${code}m${s}${ESC}0m`;
+const GREEN = "32", YELLOW = "33", RED = "31", DIM = "90", MAGENTA = "35";
+
+const k = (n) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`);
+const usedColor = (p) => (p >= 90 ? RED : p >= 70 ? YELLOW : GREEN);
+const until = (epochSec) => {
+  const m = Math.max(0, Math.round((epochSec * 1000 - Date.now()) / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return d ? `${d}d${h}h` : h ? `${h}h${m % 60}m` : `${m}m`;
+};
+const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+
+function limit(name, l) {
+  if (!l || typeof l.used_percentage !== "number") return `${name} ?`;
+  const p = l.used_percentage;
+  return `${name} ${color(usedColor(p), `${p}%`)} ${color(DIM, `↻ ${until(l.resets_at)}`)}`;
+}
+
+// Per-model weekly limits (e.g. Fable) are not in the statusline input (it carries only
+// five_hour / seven_day), so read them from the endpoint /usage itself uses. Undocumented: any failure -> show nothing.
+const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
+const USAGE_TTL_MS = 5 * 60 * 1000;      // refetch at most every 5 minutes
+const USAGE_MAX_AGE_MS = 30 * 60 * 1000; // older than this is not shown: a stale % is worse than none
+const USAGE_TIMEOUT_MS = 2500;
+const usageCachePath = () => path.join(os.tmpdir(), "claude-usage-api.json");
+
+/** API response -> [{ name: "Fa", percent: 78 }] for every model-scoped weekly limit. */
+function scopedLimits(api) {
+  if (!Array.isArray(api?.limits)) return [];
+  return api.limits
+    .filter((l) => l?.kind === "weekly_scoped" && typeof l.percent === "number" && l.scope?.model?.display_name)
+    .map((l) => ({ name: l.scope.model.display_name.slice(0, 2), percent: l.percent }));
+}
+
+// note: when the cache is stale this blocks one render for up to USAGE_TIMEOUT_MS; refresh in a detached child if that is felt.
+async function modelLimits() {
+  const file = usageCachePath();
+  let oauth = null;
+  try { oauth = JSON.parse(fs.readFileSync(path.join(configDir(), ".credentials.json"), "utf8")).claudeAiOauth; } catch { /* no login */ }
+  // The cache belongs to one token: after an account switch, another account's percentage must not show.
+  const key = oauth?.accessToken ? require("crypto").createHash("sha256").update(oauth.accessToken).digest("hex").slice(0, 12) : "";
+  let cache = null;
+  try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* no cache yet */ }
+  if (cache && cache.key !== key) cache = null;
+  if (!cache || Date.now() - cache.at > USAGE_TTL_MS) {
+    const next = { key, at: Date.now(), okAt: cache?.okAt ?? 0, limits: cache?.limits ?? [] };
+    try {
+      if (oauth?.accessToken && oauth.expiresAt > Date.now()) {
+        const r = await fetch(USAGE_URL, {
+          headers: { Authorization: `Bearer ${oauth.accessToken}`, "anthropic-beta": "oauth-2025-04-20" },
+          signal: AbortSignal.timeout(USAGE_TIMEOUT_MS),
+        });
+        if (r.ok) { next.limits = scopedLimits(await r.json()); next.okAt = Date.now(); }
+      }
+    } catch { /* offline, timeout, shape changed: keep the last good value until it ages out */ }
+    try { fs.writeFileSync(file, JSON.stringify(next)); } catch { /* best effort */ }
+    cache = next; // `at` is written on failure too, so a dead endpoint costs one timeout per TTL, not per render
+  }
+  return Date.now() - (cache.okAt || 0) <= USAGE_MAX_AGE_MS && Array.isArray(cache.limits) ? cache.limits : [];
+}
+
+// Short names for the badge: Fable, Opus, Sonnet, Haiku -> Fa Op So Ha.
+const BADGE_ORDER = ["Fa", "Op", "So", "Ha"];
+
+// Adds to `seen` the short name of every model that ran in one transcript file.
+function collectModels(file, seen) {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
+  for (const l of text.split("\n")) {
+    if (!l.includes('"type":"assistant"')) continue; // other entries can quote model ids (api-request-shape)
+    let msg;
+    try { msg = JSON.parse(l).message; } catch { continue; }
+    const name = msg?.model?.replace("claude-", "");
+    if (name && name !== "<synthetic>") seen.add(name[0].toUpperCase() + name[1]);
+  }
+}
+
+// note: rescans the whole session on each refresh (78 ms on an 18 MB transcript), keep an offset cache if that grows.
+function modelBadge(transcript) {
+  if (typeof transcript !== "string") return "";
+  const seen = new Set();
+  collectModels(transcript, seen);
+  const subDir = path.join(transcript.replace(/\.jsonl$/, ""), "subagents");
+  let subs = [];
+  try { subs = fs.readdirSync(subDir).filter((f) => f.endsWith(".jsonl")); } catch { /* no subagents yet */ }
+  for (const f of subs) collectModels(path.join(subDir, f), seen);
+  if (!seen.size) return "";
+  const rank = (s) => BADGE_ORDER.indexOf(s);
+  return color(DIM, `[${[...seen].sort((a, b) => rank(a) - rank(b)).join(" ")}]`);
+}
+
+function render(j, perModel = []) {
+  const ctx = j.context_window || {};
+  const pc = j.prompt_cache || {};
+  const model = `${j.model?.display_name ?? "?"}${j.effort?.level ? `•${j.effort.level}` : ""}`;
+  const usedPct = ctx.used_percentage ?? 0;
+  const line1 = [
+    color(MAGENTA, model),
+    `${color(usedColor(usedPct), `${usedPct}%`)}/${k(ctx.context_window_size ?? 0)}`,
+    `$${(j.cost?.total_cost_usd ?? 0).toFixed(3)}`,
+  ].join(" ");
+  const line2 = [
+    `R${k(ctx.current_usage?.cache_read_input_tokens ?? 0)}`,
+    typeof pc.hit_ratio === "number" ? `CH${(pc.hit_ratio * 100).toFixed(1)}%` : "",
+    modelBadge(j.transcript_path),
+  ].filter(Boolean).join(" ");
+  const rl = j.rate_limits;
+  const line3 = rl ? [
+    limit("5h", rl.five_hour),
+    limit("7d", rl.seven_day),
+    ...perModel.map((m) => `${m.name} ${color(usedColor(m.percent), `${m.percent}%`)}`),
+  ].join(` ${color(DIM, "·")} `) : "";
+  return [line1, line2, line3].filter(Boolean).join("\n");
+}
+
+// Hook input has no rate_limits: hand them to hooks/usage-limit-save.js via a snapshot file,
+// and log each change (5h, 7d or any per-model %) per machine so you can measure how much weekly quota a session burns.
+function saveRateLimits(j, perModel = []) {
+  const rl = j.rate_limits;
+  if (!rl) return;
+  const snap = path.join(os.tmpdir(), "claude-rate-limits.json");
+  const models = Object.fromEntries(perModel.map((m) => [m.name, m.percent]));
+  try {
+    let prev = null;
+    try { prev = JSON.parse(fs.readFileSync(snap, "utf8")); } catch {}
+    // An empty model list (fetch failed / stale) must not look like "model % changed": reuse the previous one for comparison.
+    const modelsKey = perModel.length ? JSON.stringify(models) : prev?.modelsKey ?? "";
+    const key = [rl.five_hour?.used_percentage, rl.seven_day?.used_percentage, modelsKey].join("/");
+    fs.writeFileSync(snap, JSON.stringify({ at: Date.now(), rate_limits: rl, key, modelsKey }));
+    if (prev?.key === key) return;
+    const dir = path.join(configDir(), "session-data");
+    fs.mkdirSync(dir, { recursive: true });
+    const line = { at: new Date().toISOString(), session: j.session_id, cost: j.cost?.total_cost_usd,
+      h5: rl.five_hour?.used_percentage, d7: rl.seven_day?.used_percentage,
+      r5: rl.five_hour?.resets_at, r7: rl.seven_day?.resets_at };
+    if (perModel.length) line.models = models;
+    // One file per host so machines that share the folder (e.g. via a sync tool) never write the same file.
+    fs.appendFileSync(path.join(dir, `usage-limits-${os.hostname()}.jsonl`), JSON.stringify(line) + "\n");
+  } catch { /* statusline must never fail on this */ }
+}
+
+let raw = "";
+process.stdin.on("data", (c) => (raw += c));
+process.stdin.on("end", async () => {
+  let j = {};
+  try { j = JSON.parse(raw); } catch { /* bad stdin: render placeholders rather than nothing */ }
+  let perModel = [];
+  // No rate_limits = not a subscription session (API key, tests): nothing to ask the usage endpoint.
+  if (j.rate_limits && process.env.STATUSLINE_MODEL_LIMITS !== "0") try { perModel = await modelLimits(); } catch { /* statusline must never fail on this */ }
+  saveRateLimits(j, perModel);
+  process.stdout.write(render(j, perModel) + "\n");
+});

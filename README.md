@@ -1,0 +1,194 @@
+# claude-starter
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) ![Tested: Windows + Git Bash](https://img.shields.io/badge/tested-Windows%20%2B%20Git%20Bash-lightgrey)
+
+[English](README.md) · [Tiếng Việt](README.vi.md)
+
+See your Claude Code limits before you hit them, keep long sessions from burning money, and leave a handoff note before a limit cuts you off. Everything is plain Node.js with zero npm dependencies, and nothing is installed automatically: you read a settings snippet and paste it yourself.
+
+- **Know where you stand**: a 3-line statusline shows context, cost, cache hits, and your 5-hour, weekly and per-model weekly limits.
+- **Avoid costly mistakes**: hooks block two commands that broke real setups, warn when a session gets expensive, and save your work before a limit stops the session.
+- **Keep memory honest**: an optional convention and checker flag stale facts in Claude's memory files and keep `MEMORY.md` under its size cap.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [What you get](#what-you-get)
+- [Reading the statusline](#reading-the-statusline)
+- [Security and privacy](#security-and-privacy)
+- [Configuration](#configuration)
+- [Usage report](#usage-report)
+- [Memory convention](#memory-convention)
+- [Troubleshooting](#troubleshooting)
+- [Update and uninstall](#update-and-uninstall)
+- [Contributing](#contributing)
+
+## Requirements
+
+You need these before the first step:
+
+- **Claude Code**: tested with 2.1.333 on 2026-12-02.
+- **Node.js 18 or newer**: the statusline uses the built-in `fetch`. Tested on Node 24.18.
+- **A POSIX shell for hooks**: every hook command is written for `sh`/`bash`. On Windows, install [Git for Windows](https://git-scm.com/download/win), which ships Git Bash. On the test machine, Claude Code runs hook commands through Git Bash.
+- **Python 3 (optional)**: only `memory/memcheck.py` needs it (run as `python` or `python3`), and it also needs bash.
+- **Windows Terminal (Windows only)**: in the old console window (cmd, or the default window of Windows PowerShell), Claude Code shows broken characters, such as Vietnamese diacritics and the statusline symbols `↻` and `·`. Install [Windows Terminal](https://aka.ms/terminal) from the Microsoft Store or with `winget install Microsoft.WindowsTerminal`, and run Claude Code inside it.
+
+## Quick start
+
+The kit stays in the folder you clone it to, and your settings point at that folder. If you move the folder later, run `install.js` again.
+
+Run these commands in Git Bash (Windows) or your terminal (macOS, Linux), from the folder where you want the kit to live.
+
+1. Clone the repo:
+
+   ```bash
+   git clone https://github.com/Meow1088/claude-starter.git
+   cd claude-starter
+   ```
+
+2. Print the settings snippet for your clone. It shows the absolute paths for your machine and changes no file:
+
+   ```bash
+   node install.js
+   ```
+
+3. Open `~/.claude/settings.json` (on Windows: `C:\Users\your_user_name\.claude\settings.json`) and add the snippet, see [Merge the snippet](#merge-the-snippet).
+4. Restart Claude Code.
+5. Check that it works: the 3-line statusline appears at the bottom of Claude Code. Then run the test suite, which prints `PASS` for each module and ends with `all passed`:
+
+   ```bash
+   node run-tests.js
+   ```
+
+### Merge the snippet
+
+If `settings.json` does not exist yet, or has no `statusLine` and no `hooks` keys, paste the whole snippet as the file content (keep the outer `{ }`).
+
+If the file already has a `hooks` block, add each event entry to the matching array instead of replacing the array. For example, if you already have a `Stop` hook:
+
+```json
+"Stop": [
+  { "hooks": [{ "type": "command", "command": "your_existing_stop_hook" }] },
+  { "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"/path/to/claude-starter/hooks/usage-limit-save.js\"" }] }
+]
+```
+
+Copy the commands from your own `install.js` output: they carry the real path of your clone instead of `/path/to/claude-starter`.
+
+Claude Code accepts one `statusLine`. If you already have one, the kit's statusline replaces it.
+
+Want only some modules? Add only those entries. Each module works on its own.
+
+## What you get
+
+Stock Claude Code already has auto-memory, a statusline that receives your 5-hour and 7-day limits, `/usage`, plugins and hooks. This kit adds the following on top:
+
+| Module | Event | What it does |
+|---|---|---|
+| `statusline/statusline.js` | statusline | Shows model and effort, context %, session cost, cache read and hit ratio, the models used in this session (subagents included), and 5h / 7d / per-model weekly limits. The per-model weekly limit is not part of the statusline input, so the script reads it from the endpoint described in [Security and privacy](#security-and-privacy). It logs a line each time one of those percentages changes. |
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks `git add -A`, `git add .` and `git add --all` inside the `~/.claude` repo, because they stage runtime files and credentials by accident. Blocks `pkill -f` anywhere, because the pattern also matches the shell that runs it. |
+| `hooks/session-size-monitor.js` | PostToolUse, all tools | Warns at 45 human messages or 150K context tokens, and warns harder at 70 messages or 180K tokens. It repeats when the level rises, then every 10 tool calls at the same level. Silent below the thresholds. |
+| `hooks/compact-save.js` | PostCompact | Saves each compaction summary to `~/.claude/session-data/compact/`. |
+| `hooks/usage-limit-save.js` | Stop | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. Fires once per session and limit window. |
+| `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB, no dead links, no orphan files. |
+| `memory/templates/` | none | Short `CLAUDE.md`, `STATUS.md` and `QUIRKS.md` templates for a project. |
+| `tools/usage-report.js` | run by hand | Reads the statusline log and shows how much of each limit every session used. |
+| `install.js` | run by hand | Prints the settings snippet for your clone. It writes no file. `--json` prints only the JSON. |
+| `run-tests.js` | run by hand | Runs every module's test. |
+
+Why these thresholds? Cost per turn grows with context, because each turn re-reads the cached context. On the author's sessions, a fresh session paid off only when more than about 12 turns of work were left. See [docs/measurements.md](docs/measurements.md) for the numbers, which come from one user's sessions.
+
+## Reading the statusline
+
+```text
+Fable 5.2•medium 41%/1M $12.345
+R412k CH98.5% [Fa Op Ha]
+5h 62% ↻ 2h14m · 7d 35% ↻ 4d6h · Fa 78%
+```
+
+Line by line:
+
+- **Line 1**: model and effort level, context used out of the context window, and the session cost in USD.
+- **Line 2**: `R412k` is the cache read in the last turn, `CH98.5%` is the cache hit ratio, and `[Fa Op Ha]` lists the models used in this session (Fable, Opus, Sonnet, Haiku), subagents included.
+- **Line 3**: percent used of the 5-hour and 7-day limits, time until each resets (`↻`), then each per-model weekly limit (`Fa 78%` means 78% of the weekly Fable limit). This line appears only in subscription sessions.
+
+Colours: green below 70%, yellow from 70%, red from 90%. In the sample each line is 46 columns or fewer, so it fits a phone terminal. Longer model names make line 1 wider.
+
+## Security and privacy
+
+Read this section before you install. The kit makes one network call, runs shell commands from your memory files when you ask it to, and writes a few local files.
+
+- **Undocumented endpoint**: the per-model weekly limit comes from `https://api.anthropic.com/api/oauth/usage`, the endpoint `/usage` reads. Anthropic does not document it, so it can change or disappear. When it fails, the statusline hides that part.
+- **Your OAuth token**: the request sends the token from `<config dir>/.credentials.json` to `api.anthropic.com` only. The script writes no token anywhere. The cache stores the result and a 12-character hash of the token, so another account's numbers are never shown.
+- **On by default**: set `STATUSLINE_MODEL_LIMITS=0` to turn the call off. The statusline then makes no network call and shows only 5h and 7d.
+- **memcheck runs commands**: `memory/memcheck.py` runs each `check:` line from your memory files with bash. The convention says those commands are read-only, but memcheck does not enforce it. Claude can edit memory files, so read new `check:` lines before you run memcheck.
+- **Files written**: `~/.claude/session-data/usage-limits-<host>.jsonl` (limit log), `~/.claude/session-data/compact/` (compaction summaries), handoff notes `~/.claude/session-data/handoff-<date>.md`, and in your temp folder (`%TEMP%` on Windows, `/tmp` elsewhere): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<session id>.json` and `usage-limit-save-<session id>.json`.
+
+Found a security problem? Report it privately through the repo's **Security** tab (Report a vulnerability), not in a public issue.
+
+## Configuration
+
+Set these in the `env` block of `settings.json` or in your shell:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `STATUSLINE_MODEL_LIMITS` | on | `0` turns off the per-model weekly limit and its network call. |
+| `SESSION_SIZE_MONITOR` | on | `0`, `false`, `no`, `off` or `disabled` turns off the session-size warnings. |
+| `SESSION_SIZE_MSG_WARN` | 45 | Human messages before the first warning. |
+| `SESSION_SIZE_MSG_CRIT` | 70 | Human messages before the strong warning. |
+| `SESSION_SIZE_TOKEN_WARN` | 150000 | Context tokens before the first warning. |
+| `SESSION_SIZE_TOKEN_CRIT` | 180000 | Context tokens before the strong warning. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Where the logs and summaries go (`session-data/`) and where the credentials file is read. |
+
+For example, to turn the network call off:
+
+```json
+"env": { "STATUSLINE_MODEL_LIMITS": "0" }
+```
+
+## Usage report
+
+The statusline logs your limit percentages, and this script turns that log into a per-session table:
+
+```bash
+node tools/usage-report.js
+```
+
+For each session it prints how many points of the 7-day, 5-hour and each per-model weekly limit the session used, plus weekly totals. Limits belong to the account, so usage from claude.ai or from a session without this statusline counts against the next session that logs. Percentages are whole numbers, so a short session can show 0.
+
+## Memory convention
+
+[memory/MEMORY-PROTOCOL.md](memory/MEMORY-PROTOCOL.md) describes the per-project files (`CLAUDE.md`, `memory/STATUS.md`, `memory/QUIRKS.md`), a 3-tier layout that keeps `MEMORY.md` small, and the `check:` line that lets a fact prove itself:
+
+```markdown
+- check: `test -f scripts/deploy.sh` - the deploy script still exists
+```
+
+Run the checker by hand. It prints nothing when every fact still holds:
+
+```bash
+python memory/memcheck.py
+```
+
+## Troubleshooting
+
+- **No statusline**: run `node install.js --json` and compare the `statusLine.command` path with your `settings.json`, then restart Claude Code.
+- **Broken characters**: use Windows Terminal, see [Requirements](#requirements).
+- **Hooks do not fire on Windows**: check that Git for Windows is installed and that `bash -c "command -v node"` prints a path.
+- **Line 3 is empty**: you use an API key (billed per token), not a Claude Pro or Max subscription, so Claude Code sends no plan limits.
+- **No per-model limit on line 3**: the endpoint failed, the last fetched per-model value is older than 30 minutes, or `STATUSLINE_MODEL_LIMITS=0` is set.
+
+## Update and uninstall
+
+To update, run `git pull` in the clone and restart Claude Code. If you moved the folder, run `node install.js` again and update the paths.
+
+To uninstall, remove the `statusLine` entry and the four hook entries from `settings.json`, restart Claude Code, and delete the clone. To remove the data too, delete the files listed under [Security and privacy](#security-and-privacy).
+
+## Contributing
+
+Issues and pull requests are welcome, especially test reports from macOS and Linux, which are not tested yet. Run `node run-tests.js` before you open a pull request. A multi-machine sync guide (git for config, Syncthing for transcripts) is planned.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

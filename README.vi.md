@@ -1,0 +1,194 @@
+# claude-starter
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) ![Tested: Windows + Git Bash](https://img.shields.io/badge/tested-Windows%20%2B%20Git%20Bash-lightgrey)
+
+[English](README.md) · [Tiếng Việt](README.vi.md)
+
+Thấy hạn mức Claude Code trước khi chạm trần, chặn phiên dài đốt tiền, và để lại ghi chú bàn giao trước khi hạn mức cắt phiên. Toàn bộ là Node.js thuần, không cần gói npm nào, và không có gì tự cài: bạn đọc đoạn cấu hình rồi tự dán vào.
+
+- **Biết mình đang ở đâu**: thanh trạng thái 3 dòng hiện context, chi phí, tỉ lệ trúng cache, cùng hạn mức 5 giờ, hạn mức tuần và hạn mức tuần theo từng model.
+- **Tránh lỗi tốn kém**: hook chặn hai lệnh từng làm hỏng máy thật, cảnh báo khi phiên bắt đầu đắt, và lưu việc trước khi hạn mức dừng phiên.
+- **Giữ memory đúng sự thật**: quy ước và công cụ kiểm (tuỳ chọn) báo những điều đã cũ trong file memory của Claude và giữ `MEMORY.md` dưới trần dung lượng.
+
+## Mục lục
+
+- [Yêu cầu](#yêu-cầu)
+- [Bắt đầu nhanh](#bắt-đầu-nhanh)
+- [Bộ này có gì](#bộ-này-có-gì)
+- [Đọc thanh trạng thái](#đọc-thanh-trạng-thái)
+- [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư)
+- [Cấu hình](#cấu-hình)
+- [Báo cáo mức dùng](#báo-cáo-mức-dùng)
+- [Quy ước memory](#quy-ước-memory)
+- [Xử lý sự cố](#xử-lý-sự-cố)
+- [Cập nhật và gỡ cài đặt](#cập-nhật-và-gỡ-cài-đặt)
+- [Đóng góp](#đóng-góp)
+
+## Yêu cầu
+
+Cần có trước bước đầu tiên:
+
+- **Claude Code**: đã thử với bản 2.1.333 ngày 2026-12-02.
+- **Node.js 18 trở lên**: thanh trạng thái dùng `fetch` có sẵn. Đã thử trên Node 24.18.
+- **Shell POSIX cho hook**: mọi lệnh hook viết cho `sh`/`bash`. Trên Windows, cài [Git for Windows](https://git-scm.com/download/win), gói này có sẵn Git Bash. Trên máy thử, Claude Code chạy lệnh hook qua Git Bash.
+- **Python 3 (tuỳ chọn)**: chỉ `memory/memcheck.py` cần (gọi bằng `python` hoặc `python3`), và nó cũng cần bash.
+- **Windows Terminal (chỉ Windows)**: trong cửa sổ console cũ (cmd, hoặc cửa sổ mặc định của Windows PowerShell), Claude Code hiện ký tự vỡ, ví dụ dấu tiếng Việt và các ký hiệu `↻`, `·` trên thanh trạng thái. Cài [Windows Terminal](https://aka.ms/terminal) từ Microsoft Store hoặc bằng `winget install Microsoft.WindowsTerminal`, rồi chạy Claude Code trong đó.
+
+## Bắt đầu nhanh
+
+Bộ này nằm yên trong thư mục bạn clone về, cấu hình của bạn trỏ thẳng vào thư mục đó. Nếu sau này dời thư mục, chạy lại `install.js`.
+
+Chạy các lệnh dưới trong Git Bash (Windows) hoặc terminal (macOS, Linux), tại thư mục bạn muốn đặt bộ này.
+
+1. Clone repo:
+
+   ```bash
+   git clone https://github.com/Meow1088/claude-starter.git
+   cd claude-starter
+   ```
+
+2. In đoạn cấu hình cho bản clone của bạn. Lệnh này in đường dẫn tuyệt đối trên máy bạn và không sửa file nào:
+
+   ```bash
+   node install.js
+   ```
+
+3. Mở `~/.claude/settings.json` (trên Windows: `C:\Users\ten_user_cua_ban\.claude\settings.json`) và thêm đoạn cấu hình, xem [Gộp đoạn cấu hình](#gộp-đoạn-cấu-hình).
+4. Khởi động lại Claude Code.
+5. Kiểm tra: thanh trạng thái 3 dòng hiện ở đáy Claude Code. Sau đó chạy bộ test, đạt thì mỗi phần in `PASS` và dòng cuối là `all passed`:
+
+   ```bash
+   node run-tests.js
+   ```
+
+### Gộp đoạn cấu hình
+
+Nếu chưa có `settings.json`, hoặc file chưa có khoá `statusLine` và `hooks`, dán cả đoạn làm nội dung file (giữ cặp `{ }` ngoài cùng).
+
+Nếu file đã có khối `hooks`, thêm từng mục vào đúng mảng của sự kiện đó, đừng thay cả mảng. Ví dụ bạn đã có một hook `Stop`:
+
+```json
+"Stop": [
+  { "hooks": [{ "type": "command", "command": "your_existing_stop_hook" }] },
+  { "hooks": [{ "type": "command", "command": "command -v node >/dev/null 2>&1 || exit 0; node \"/path/to/claude-starter/hooks/usage-limit-save.js\"" }] }
+]
+```
+
+Chép lệnh từ kết quả `install.js` của chính bạn: trong đó là đường dẫn thật tới bản clone, thay cho `/path/to/claude-starter`.
+
+Claude Code chỉ nhận một `statusLine`. Nếu bạn đã có, thanh trạng thái của bộ này sẽ thay nó.
+
+Chỉ muốn vài phần? Chỉ thêm các mục đó. Mỗi phần chạy độc lập.
+
+## Bộ này có gì
+
+Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5 giờ và 7 ngày, `/usage`, plugin và hook. Bộ này thêm các phần sau:
+
+| Phần | Sự kiện | Làm gì |
+|---|---|---|
+| `statusline/statusline.js` | thanh trạng thái | Hiện model và effort, % context, chi phí phiên, cache đọc và tỉ lệ trúng, các model đã chạy trong phiên (kể cả subagent), hạn mức 5h / 7d / tuần theo model. Hạn mức tuần theo model không có trong dữ liệu Claude Code đưa cho thanh trạng thái, nên script đọc nó từ endpoint nêu ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư). Mỗi lần các % này đổi, script ghi một dòng log. |
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn `git add -A`, `git add .` và `git add --all` trong repo `~/.claude`, vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. |
+| `hooks/session-size-monitor.js` | PostToolUse, mọi tool | Cảnh báo khi đạt 45 tin nhắn người dùng hoặc 150K token context, cảnh báo mạnh hơn ở 70 tin nhắn hoặc 180K token. Nhắc lại khi lên mức, rồi cứ 10 lần gọi tool ở cùng mức. Dưới ngưỡng thì im lặng. |
+| `hooks/compact-save.js` | PostCompact | Lưu bản tóm tắt mỗi lần nén ngữ cảnh vào `~/.claude/session-data/compact/`. |
+| `hooks/usage-limit-save.js` | Stop | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Mỗi phiên và mỗi kỳ hạn mức chỉ một lần. |
+| `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB, không có link chết, không có file mồ côi. |
+| `memory/templates/` | không | Mẫu ngắn `CLAUDE.md`, `STATUS.md` và `QUIRKS.md` cho một project. |
+| `tools/usage-report.js` | chạy tay | Đọc log của thanh trạng thái và cho biết mỗi phiên đã dùng bao nhiêu của từng hạn mức. |
+| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn. Không ghi file nào. `--json` chỉ in phần JSON. |
+| `run-tests.js` | chạy tay | Chạy test của mọi phần. |
+
+Vì sao chọn các ngưỡng này? Chi phí mỗi lượt tăng theo độ dài context, vì mỗi lượt phải đọc lại toàn bộ context đã cache. Trên các phiên của tác giả, mở phiên mới chỉ có lời khi còn hơn khoảng 12 lượt việc. Số liệu ở [docs/measurements.vi.md](docs/measurements.vi.md), đo trên phiên của một người dùng.
+
+## Đọc thanh trạng thái
+
+```text
+Fable 5.2•medium 41%/1M $12.345
+R412k CH98.5% [Fa Op Ha]
+5h 62% ↻ 2h14m · 7d 35% ↻ 4d6h · Fa 78%
+```
+
+Từng dòng:
+
+- **Dòng 1**: model và mức effort, context đã dùng trên cửa sổ context, chi phí phiên tính bằng USD.
+- **Dòng 2**: `R412k` là lượng cache đọc ở lượt gần nhất, `CH98.5%` là tỉ lệ trúng cache, `[Fa Op Ha]` là các model đã chạy trong phiên (Fable, Opus, Sonnet, Haiku), kể cả subagent.
+- **Dòng 3**: % đã dùng của hạn mức 5 giờ và 7 ngày, thời gian tới lúc reset (`↻`), rồi hạn mức tuần theo từng model (`Fa 78%` nghĩa là đã dùng 78% hạn mức tuần của Fable). Dòng này chỉ hiện với phiên dùng gói thuê bao.
+
+Màu: xanh dưới 70%, vàng từ 70%, đỏ từ 90%. Trong mẫu trên mỗi dòng không quá 46 cột, vừa màn hình terminal điện thoại. Tên model dài hơn sẽ làm dòng 1 dài ra.
+
+## Bảo mật và quyền riêng tư
+
+Đọc mục này trước khi cài. Bộ này gọi mạng một chỗ, chạy lệnh shell lấy từ file memory khi bạn yêu cầu, và ghi vài file cục bộ.
+
+- **Endpoint không có tài liệu**: hạn mức tuần theo model lấy từ `https://api.anthropic.com/api/oauth/usage`, chính endpoint mà `/usage` đọc. Anthropic không công bố tài liệu cho nó, nên nó có thể đổi hoặc mất. Khi lỗi, thanh trạng thái ẩn phần đó.
+- **Token OAuth của bạn**: yêu cầu gửi token trong `<thư mục cấu hình>/.credentials.json` tới `api.anthropic.com` và chỉ tới đó. Script không ghi token ra đâu cả. Cache chỉ lưu kết quả và một mã băm 12 ký tự của token, để không bao giờ hiện số của tài khoản khác.
+- **Bật sẵn**: đặt `STATUSLINE_MODEL_LIMITS=0` để tắt. Khi đó thanh trạng thái không gọi mạng và chỉ hiện 5h, 7d.
+- **memcheck chạy lệnh**: `memory/memcheck.py` dùng bash chạy từng dòng `check:` trong file memory. Quy ước yêu cầu các lệnh này chỉ đọc, nhưng memcheck không ép được. Claude sửa được file memory, nên hãy đọc các dòng `check:` mới trước khi chạy memcheck.
+- **File được ghi**: `~/.claude/session-data/usage-limits-<host>.jsonl` (log hạn mức), `~/.claude/session-data/compact/` (tóm tắt khi nén), ghi chú bàn giao `~/.claude/session-data/handoff-<ngày>.md`, và trong thư mục tạm (`%TEMP%` trên Windows, `/tmp` nơi khác): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<mã phiên>.json` và `usage-limit-save-<mã phiên>.json`.
+
+Phát hiện lỗi bảo mật? Báo riêng qua tab **Security** của repo (Report a vulnerability), đừng mở issue công khai.
+
+## Cấu hình
+
+Đặt trong khối `env` của `settings.json` hoặc trong shell:
+
+| Biến | Mặc định | Tác dụng |
+|---|---|---|
+| `STATUSLINE_MODEL_LIMITS` | bật | `0` tắt hạn mức tuần theo model và lệnh gọi mạng của nó. |
+| `SESSION_SIZE_MONITOR` | bật | `0`, `false`, `no`, `off` hoặc `disabled` tắt cảnh báo độ dài phiên. |
+| `SESSION_SIZE_MSG_WARN` | 45 | Số tin nhắn người dùng trước cảnh báo đầu. |
+| `SESSION_SIZE_MSG_CRIT` | 70 | Số tin nhắn người dùng trước cảnh báo mạnh. |
+| `SESSION_SIZE_TOKEN_WARN` | 150000 | Số token context trước cảnh báo đầu. |
+| `SESSION_SIZE_TOKEN_CRIT` | 180000 | Số token context trước cảnh báo mạnh. |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Nơi ghi log và bản tóm tắt (`session-data/`), và nơi đọc file thông tin đăng nhập. |
+
+Ví dụ tắt lệnh gọi mạng:
+
+```json
+"env": { "STATUSLINE_MODEL_LIMITS": "0" }
+```
+
+## Báo cáo mức dùng
+
+Thanh trạng thái ghi log % hạn mức, script này biến log đó thành bảng theo từng phiên:
+
+```bash
+node tools/usage-report.js
+```
+
+Với mỗi phiên, bảng cho biết phiên đã dùng bao nhiêu điểm % của hạn mức 7 ngày, 5 giờ và từng hạn mức tuần theo model, kèm tổng theo tuần. Hạn mức thuộc về tài khoản, nên phần dùng trên claude.ai hoặc ở phiên không có thanh trạng thái này sẽ bị tính vào phiên ghi log kế tiếp. % là số nguyên, nên phiên ngắn có thể hiện 0.
+
+## Quy ước memory
+
+[memory/MEMORY-PROTOCOL.vi.md](memory/MEMORY-PROTOCOL.vi.md) mô tả các file cho từng project (`CLAUDE.md`, `memory/STATUS.md`, `memory/QUIRKS.md`), cách chia 3 tầng để `MEMORY.md` luôn nhỏ, và dòng `check:` để một điều ghi trong memory tự chứng minh:
+
+```markdown
+- check: `test -f scripts/deploy.sh` - script deploy vẫn còn
+```
+
+Chạy công cụ kiểm bằng tay. Nếu mọi điều vẫn đúng thì nó không in gì:
+
+```bash
+python memory/memcheck.py
+```
+
+## Xử lý sự cố
+
+- **Không thấy thanh trạng thái**: chạy `node install.js --json`, so đường dẫn ở `statusLine.command` với `settings.json` của bạn, rồi khởi động lại Claude Code.
+- **Ký tự bị vỡ**: dùng Windows Terminal, xem [Yêu cầu](#yêu-cầu).
+- **Hook không chạy trên Windows**: kiểm tra đã cài Git for Windows và `bash -c "command -v node"` in ra một đường dẫn.
+- **Dòng 3 trống**: bạn đang dùng API key (trả theo token), không phải gói Claude Pro hoặc Max, nên Claude Code không gửi hạn mức.
+- **Dòng 3 thiếu hạn mức theo model**: endpoint lỗi, số liệu theo model lấy lần cuối đã cũ hơn 30 phút, hoặc đã đặt `STATUSLINE_MODEL_LIMITS=0`.
+
+## Cập nhật và gỡ cài đặt
+
+Cập nhật: chạy `git pull` trong thư mục clone rồi khởi động lại Claude Code. Nếu đã dời thư mục, chạy lại `node install.js` và sửa đường dẫn.
+
+Gỡ: xoá mục `statusLine` và bốn mục hook khỏi `settings.json`, khởi động lại Claude Code, rồi xoá thư mục clone. Muốn xoá cả dữ liệu thì xoá các file liệt kê ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư).
+
+## Đóng góp
+
+Hoan nghênh issue và pull request, nhất là báo cáo chạy thử trên macOS và Linux, hai hệ này chưa được thử. Chạy `node run-tests.js` trước khi mở pull request. Hướng dẫn đồng bộ nhiều máy (git cho cấu hình, Syncthing cho lịch sử hội thoại) sẽ có sau.
+
+## Giấy phép
+
+MIT, xem [LICENSE](LICENSE).
