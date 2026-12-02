@@ -9,11 +9,11 @@
 Đã có nhiều thanh trạng thái hiện mức dùng 5 giờ và tuần. Bộ này dành cho người dùng gói Pro và Max, và thêm hai thứ phần lớn chúng bỏ qua:
 
 - **Hạn mức tuần theo từng model.** Gói còn giới hạn theo tuần cho một số model, và Claude Code không đưa con số đó cho thanh trạng thái. Ở đây nó nằm cùng dòng với hạn mức 5 giờ và hạn mức tuần, nên bạn thấy model nào sắp hết trước.
-- **Ghi chú bàn giao trước khi bị cắt.** Khi hạn mức 5 giờ dùng tới 90% hoặc hạn mức tuần tới 99%, một hook bắt Claude ghi việc đã xong, việc còn dở và bước tiếp vào `session-data/handoff-<ngày>.md`, rồi dừng. Việc này xảy ra lúc Claude định dừng, model không bỏ qua được. Hook cũng nhắc trước sau mỗi lần gọi tool, nhưng model thường lờ lời nhắc đó.
+- **Ghi chú bàn giao trước khi bị cắt.** Khi hạn mức 5 giờ dùng tới 90% hoặc hạn mức tuần tới 99%, một hook bắt Claude ghi việc đã xong, việc còn dở và bước tiếp vào `session-data/handoff-<ngày>.md`, rồi dừng. Việc này xảy ra lúc Claude định dừng, model không bỏ qua được. Hook cũng nhắc trước sau mỗi lần gọi tool, nhưng model có lúc lờ lời nhắc đó; nếu Claude đã ghi ghi chú sau lời nhắc thì lúc dừng sẽ không bị chặn nữa.
 
-![Phiên Claude Code thật: hook chặn lúc dừng, Claude ghi ghi chú bàn giao và báo đã lưu](docs/handoff-demo.gif)
+![Phiên Claude Code thật: sau lần gọi tool đầu, hook báo hạn mức 5 giờ đã 95%, Claude dừng tay, ghi ghi chú bàn giao và nói lý do](docs/handoff-demo.gif)
 
-*Phiên Claude Code thật (Sonnet). Số hạn mức được chỉnh tay lên 95% để quay.*
+*Phiên Claude Code thật (Sonnet, Linux), quay bằng asciinema. Số hạn mức được chỉnh tay lên 95% để quay.*
 
 Đi kèm: thanh trạng thái 3 dòng (context, chi phí, tỉ lệ trúng cache), hook cảnh báo khi phiên bắt đầu đắt, hook chặn hai lệnh từng làm hỏng máy thật, và công cụ kiểm (tuỳ chọn) báo những điều đã cũ trong file memory của Claude. Toàn bộ là Node.js thuần, không cần gói npm nào, và không có gì tự cài: bạn đọc đoạn cấu hình rồi tự dán vào.
 
@@ -102,7 +102,7 @@ Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
 | `statusline/statusline.js` | thanh trạng thái | Hiện model và effort, % context, chi phí phiên, cache đọc và tỉ lệ trúng, các model đã chạy trong phiên (kể cả subagent), hạn mức 5h / 7d / tuần theo model. Hạn mức tuần theo model không có trong dữ liệu Claude Code đưa cho thanh trạng thái, nên script đọc nó từ endpoint nêu ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư). Mỗi lần các % này đổi, script ghi một dòng log. |
-| `hooks/usage-limit-save.js` | Stop, PostToolUse | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Ở PostToolUse nó nhắc trước cùng chỉ dẫn đó, một lần; model thường lờ lời nhắc này, nên lần chặn ở Stop (cũng một lần) mới là thứ bảo đảm ghi chú được viết. Lệnh tool trong subagent được bỏ qua. |
+| `hooks/usage-limit-save.js` | Stop, PostToolUse | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Ở PostToolUse nó nhắc trước cùng chỉ dẫn đó, một lần; model có lúc lờ lời nhắc này, nên lần chặn ở Stop (cũng một lần) mới là thứ bảo đảm ghi chú được viết. Nếu ghi chú đã được viết sau lời nhắc thì Stop im. Lệnh tool trong subagent được bỏ qua. |
 
 **Có thêm trong đoạn cấu hình đầy đủ** (`node install.js`):
 

@@ -9,11 +9,11 @@
 Many statuslines already show your 5-hour and weekly usage. This kit is for Pro and Max subscribers, and it adds two things most of them leave out:
 
 - **Per-model weekly limits.** The plan also caps some models by the week, and Claude Code does not pass that number to the statusline. Here it sits on the same line as your 5-hour and weekly limits, so you see which model runs out first.
-- **A handoff note before the cut-off.** When the 5-hour limit reaches 90% or the weekly limit reaches 99%, a hook has Claude write what is done, what is pending and the next step to `session-data/handoff-<date>.md`, then stop. It does this when Claude tries to stop, which a model cannot skip. It also gives a heads-up after a tool call, but models often ignore that one.
+- **A handoff note before the cut-off.** When the 5-hour limit reaches 90% or the weekly limit reaches 99%, a hook has Claude write what is done, what is pending and the next step to `session-data/handoff-<date>.md`, then stop. It does this when Claude tries to stop, which a model cannot skip. It also gives a heads-up after a tool call, which models sometimes ignore; if Claude already saved the note after the heads-up, the stop goes through.
 
-![A real Claude Code session: the hook blocks the stop, Claude writes the handoff note and says it is saved](docs/handoff-demo.gif)
+![A real Claude Code session: after the first tool call the hook warns that the 5-hour limit is at 95%, Claude stops, writes the handoff note and says why](docs/handoff-demo.gif)
 
-*A real Claude Code session (Sonnet). The limit snapshot was set to 95% by hand for the recording.*
+*A real Claude Code session (Sonnet, Linux), recorded with asciinema. The limit snapshot was set to 95% by hand for the recording.*
 
 Around those two: a 3-line statusline (context, cost, cache hits), a hook that warns when a session gets expensive, a guard against two commands that broke real setups, and an optional checker that flags stale facts in Claude's memory files. Everything is plain Node.js with zero npm dependencies, and nothing is installed automatically: you read a settings snippet and paste it yourself.
 
@@ -102,7 +102,7 @@ Stock Claude Code already has auto-memory, a statusline that receives your 5-hou
 | Module | Event | What it does |
 |---|---|---|
 | `statusline/statusline.js` | statusline | Shows model and effort, context %, session cost, cache read and hit ratio, the models used in this session (subagents included), and 5h / 7d / per-model weekly limits. The per-model weekly limit is not part of the statusline input, so the script reads it from the endpoint described in [Security and privacy](#security-and-privacy). It logs a line each time one of those percentages changes. |
-| `hooks/usage-limit-save.js` | Stop, PostToolUse | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. On PostToolUse it adds the same instruction as a heads-up, once; models often ignore it, so the Stop block, also once, is what makes sure the note gets written. Subagent tool calls are skipped. |
+| `hooks/usage-limit-save.js` | Stop, PostToolUse | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. On PostToolUse it adds the same instruction as a heads-up, once; models sometimes ignore it, so the Stop block, also once, is what makes sure the note gets written. If the note was already written after the heads-up, Stop stays silent. Subagent tool calls are skipped. |
 
 **Also in the full snippet** (`node install.js`):
 
