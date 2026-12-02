@@ -43,28 +43,43 @@ function scopedLimits(api) {
 
 const KEYCHAIN_TIMEOUT_MS = 1000;
 
-// Login from <config dir>/.credentials.json; on macOS falls back to the Keychain item Claude Code uses. Never throws.
-function readOauth() {
-  let oauth = null;
-  try { oauth = JSON.parse(fs.readFileSync(path.join(configDir(), ".credentials.json"), "utf8")).claudeAiOauth; } catch { /* no file */ }
-  if (oauth || process.platform !== "darwin") return oauth ?? null;
-  try {
-    const dir = process.env.CLAUDE_CONFIG_DIR;
-    const service = "Claude Code-credentials" + (dir ? "-" + require("crypto").createHash("sha256").update(dir.normalize("NFC")).digest("hex").slice(0, 8) : "");
-    const out = require("child_process").execFileSync("security", ["find-generic-password", "-a", "claude-code-user", "-w", "-s", service],
-      { encoding: "utf8", timeout: KEYCHAIN_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
-    return JSON.parse(out.trim()).claudeAiOauth ?? null;
-  } catch { return null; } // no item, not JSON (chunked/sealed), timeout
+// Login from <config dir>/.credentials.json. Never throws.
+function readCredentialsFile() {
+  try { return JSON.parse(fs.readFileSync(path.join(configDir(), ".credentials.json"), "utf8")).claudeAiOauth ?? null; } catch { return null; }
+}
+
+// macOS: login from the Keychain item Claude Code uses; its account is the macOS username, "claude-code-user" is the fallback. Never throws.
+function readKeychainOauth() {
+  const dir = process.env.CLAUDE_CONFIG_DIR;
+  const service = "Claude Code-credentials" + (dir ? "-" + require("crypto").createHash("sha256").update(dir.normalize("NFC")).digest("hex").slice(0, 8) : "");
+  let user = process.env.USER;
+  if (!user) try { user = os.userInfo().username; } catch { /* no user info */ }
+  for (const account of new Set([user, "claude-code-user"].filter(Boolean))) {
+    try {
+      const out = require("child_process").execFileSync("security", ["find-generic-password", "-a", account, "-w", "-s", service],
+        { encoding: "utf8", timeout: KEYCHAIN_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"] });
+      const oauth = JSON.parse(out.trim()).claudeAiOauth;
+      if (oauth) return oauth;
+    } catch { /* no item, not JSON (chunked/sealed), timeout: next account */ }
+  }
+  return null;
 }
 
 // note: when the cache is stale this blocks one render for up to USAGE_TIMEOUT_MS; refresh in a detached child if that is felt.
 async function modelLimits() {
   const file = usageCachePath();
-  const oauth = readOauth();
-  // The cache belongs to one token: after an account switch, another account's percentage must not show.
-  const key = oauth?.accessToken ? require("crypto").createHash("sha256").update(oauth.accessToken).digest("hex").slice(0, 12) : "";
+  let oauth = readCredentialsFile();
   let cache = null;
   try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* no cache yet */ }
+  const fresh = cache && Date.now() - cache.at <= USAGE_TTL_MS;
+  // Keychain lookup spawns `security`: do it at most once per TTL. Trade-off: after an account switch the old numbers can show for up to USAGE_TTL_MS (5 min).
+  let skipped = false;
+  if (!oauth && process.platform === "darwin") {
+    if (fresh) skipped = true;
+    else oauth = readKeychainOauth();
+  }
+  // The cache belongs to one token: after an account switch, another account's percentage must not show.
+  const key = oauth?.accessToken ? require("crypto").createHash("sha256").update(oauth.accessToken).digest("hex").slice(0, 12) : skipped ? cache.key : "";
   if (cache && cache.key !== key) cache = null;
   if (!cache || Date.now() - cache.at > USAGE_TTL_MS) {
     const next = { key, at: Date.now(), okAt: cache?.okAt ?? 0, limits: cache?.limits ?? [] };

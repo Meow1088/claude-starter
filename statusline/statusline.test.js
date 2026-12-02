@@ -133,11 +133,14 @@ if (process.platform === "darwin" && process.env.CI) {
   delete env.STATUSLINE_MODEL_LIMITS;
   const sha = (s) => require("crypto").createHash("sha256").update(s).digest("hex");
   const service = "Claude Code-credentials-" + sha(dir.normalize("NFC")).slice(0, 8); // unique per run
-  const setItem = (v) => execFileSync("security", ["add-generic-password", "-U", "-a", "claude-code-user", "-s", service, "-w", v]);
+  const user = process.env.USER || os.userInfo().username;
+  const accounts = [user, "claude-code-user"];
+  const setItem = (account, v) => execFileSync("security", ["add-generic-password", "-U", "-a", account, "-s", service, "-w", v]);
+  const delItem = (account) => { try { execFileSync("security", ["delete-generic-password", "-a", account, "-s", service], { stdio: "ignore" }); } catch { /* already gone */ } };
   fs.mkdirSync(path.join(dir, "session-data", "state"), { recursive: true });
-  const fresh = { key: sha("tokK").slice(0, 12), at: Date.now(), okAt: Date.now(), limits: [{ name: "Fa", percent: 100 }] };
-  const line3 = () => {
-    fs.writeFileSync(path.join(dir, "session-data", "state", "claude-usage-api.json"), JSON.stringify(fresh));
+  const cacheAt = (ageMs) => ({ key: sha("tokK").slice(0, 12), at: Date.now() - ageMs, okAt: Date.now(), limits: [{ name: "Fa", percent: 100 }] });
+  const line3 = (cache) => {
+    fs.writeFileSync(path.join(dir, "session-data", "state", "claude-usage-api.json"), JSON.stringify(cache));
     const now = Math.floor(Date.now() / 1000);
     const input = { model: { display_name: "Fable 5.2" }, rate_limits: { five_hour: { used_percentage: 1, resets_at: now + 3600 }, seven_day: { used_percentage: 1, resets_at: now + 86400 } } };
     const out = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")], { input: JSON.stringify(input), encoding: "utf8", env });
@@ -145,12 +148,18 @@ if (process.platform === "darwin" && process.env.CI) {
     return out.stdout.replace(/\x1b\[[0-9;]*m/g, "").trimEnd().split("\n")[2];
   };
   try {
-    setItem(JSON.stringify({ claudeAiOauth: { accessToken: "tokK", expiresAt: 1 } }));
-    assert.match(line3(), /Fa 100%/);
-    setItem("sealed:abc"); // not JSON -> no login -> no per-model column
-    assert.ok(!line3().includes("Fa"));
+    const login = JSON.stringify({ claudeAiOauth: { accessToken: "tokK", expiresAt: 1 } });
+    const STALE = 6 * 60 * 1000; // expiresAt 1 = no network call, okAt now keeps the limits shown
+    setItem(user, login);
+    assert.match(line3(cacheAt(STALE)), /Fa 100%/); // stale cache: lookup ran and found the token
+    setItem(user, "sealed:abc"); // not JSON -> no login
+    assert.match(line3(cacheAt(0)), /Fa/); // fresh cache: lookup skipped
+    assert.ok(!line3(cacheAt(STALE)).includes("Fa")); // stale cache: lookup ran, no login -> no per-model column
+    delItem(user);
+    setItem("claude-code-user", login); // fallback account
+    assert.match(line3(cacheAt(STALE)), /Fa 100%/);
   } finally {
-    try { execFileSync("security", ["delete-generic-password", "-a", "claude-code-user", "-s", service], { stdio: "ignore" }); } catch { /* already gone */ }
+    accounts.forEach(delItem);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
