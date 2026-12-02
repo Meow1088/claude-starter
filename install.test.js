@@ -30,6 +30,18 @@ try {
     assert.strictEqual(out.status, 0, `${c}\n${out.stderr}`);
     assert.ok(out.stdout.startsWith(marker), `command did not reach its script: ${c}\n${out.stdout}${out.stderr}`);
   }
+  const m = spawnSync(process.execPath, [path.join(nasty, 'install.js'), '--minimal', '--json'], { encoding: 'utf8' });
+  assert.strictEqual(m.status, 0, m.stderr);
+  const min = JSON.parse(m.stdout);
+  assert.deepStrictEqual(Object.keys(min.hooks), ['Stop']);
+  const minCommands = [min.statusLine.command, ...min.hooks.Stop.flatMap((e) => e.hooks.map((h) => h.command))];
+  assert.strictEqual(minCommands.length, 2);
+  const minRel = ['statusline/statusline.js', 'hooks/usage-limit-save.js'];
+  minCommands.forEach((c, i) => {
+    const out = spawnSync(sh, ['-c', c], { encoding: 'utf8' });
+    assert.ok(out.stdout.startsWith(marker + ':' + minRel[i]), `minimal command wrong: ${c}
+${out.stdout}${out.stderr}`);
+  });
   console.log('install test ok');
 } finally {
   fs.rmSync(base, { recursive: true, force: true });
