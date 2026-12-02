@@ -1,6 +1,6 @@
 # claude-starter
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) ![Tested: Windows + Git Bash](https://img.shields.io/badge/tested-Windows%20%2B%20Git%20Bash-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) ![Tested: Windows + Linux](https://img.shields.io/badge/tested-Windows%20%7C%20Linux-lightgrey)
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
 
@@ -28,8 +28,8 @@ See your Claude Code limits before you hit them, keep long sessions from burning
 
 You need these before the first step:
 
-- **Claude Code**: tested with 2.1.333 on 2026-12-02.
-- **Node.js 18 or newer**: the statusline uses the built-in `fetch`. Tested on Node 24.18.
+- **Claude Code**: tested on 2026-12-02 with 2.1.333 (Windows + Git Bash) and 2.1.332 (Linux), including a real session where the guard hook blocked a command.
+- **Node.js 18 or newer**: the statusline uses the built-in `fetch`. Tested on Node 24.18 (Windows) and 22.23 (Linux).
 - **A POSIX shell for hooks**: every hook command is written for `sh`/`bash`. On Windows, install [Git for Windows](https://git-scm.com/download/win), which ships Git Bash. On the test machine, Claude Code runs hook commands through Git Bash.
 - **Python 3 (optional)**: only `memory/memcheck.py` needs it (run as `python` or `python3`), and it also needs bash.
 - **Windows Terminal (Windows only)**: in the old console window (cmd, or the default window of Windows PowerShell), Claude Code shows broken characters, such as Vietnamese diacritics and the statusline symbols `↻` and `·`. Install [Windows Terminal](https://aka.ms/terminal) from the Microsoft Store or with `winget install Microsoft.WindowsTerminal`, and run Claude Code inside it.
@@ -187,7 +187,7 @@ To uninstall, remove the `statusLine` entry and the four hook entries from `sett
 
 ## Contributing
 
-Issues and pull requests are welcome, especially test reports from macOS and Linux, which are not tested yet. Run `node run-tests.js` before you open a pull request. A multi-machine sync guide (git for config, Syncthing for transcripts) is planned.
+Issues and pull requests are welcome, especially test reports from macOS, which is not tested yet. Run `node run-tests.js` before you open a pull request. A multi-machine sync guide (git for config, Syncthing for transcripts) is planned.
 
 ## License
 

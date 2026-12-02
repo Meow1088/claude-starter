@@ -1,6 +1,6 @@
 # claude-starter
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) ![Tested: Windows + Git Bash](https://img.shields.io/badge/tested-Windows%20%2B%20Git%20Bash-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) ![Tested: Windows + Linux](https://img.shields.io/badge/tested-Windows%20%7C%20Linux-lightgrey)
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
 
@@ -28,8 +28,8 @@ Thấy hạn mức Claude Code trước khi chạm trần, chặn phiên dài đ
 
 Cần có trước bước đầu tiên:
 
-- **Claude Code**: đã thử với bản 2.1.333 ngày 2026-12-02.
-- **Node.js 18 trở lên**: thanh trạng thái dùng `fetch` có sẵn. Đã thử trên Node 24.18.
+- **Claude Code**: đã thử ngày 2026-12-02 với bản 2.1.333 (Windows + Git Bash) và 2.1.332 (Linux), gồm cả một phiên thật trong đó hook chặn đúng lệnh.
+- **Node.js 18 trở lên**: thanh trạng thái dùng `fetch` có sẵn. Đã thử trên Node 24.18 (Windows) và 22.23 (Linux).
 - **Shell POSIX cho hook**: mọi lệnh hook viết cho `sh`/`bash`. Trên Windows, cài [Git for Windows](https://git-scm.com/download/win), gói này có sẵn Git Bash. Trên máy thử, Claude Code chạy lệnh hook qua Git Bash.
 - **Python 3 (tuỳ chọn)**: chỉ `memory/memcheck.py` cần (gọi bằng `python` hoặc `python3`), và nó cũng cần bash.
 - **Windows Terminal (chỉ Windows)**: trong cửa sổ console cũ (cmd, hoặc cửa sổ mặc định của Windows PowerShell), Claude Code hiện ký tự vỡ, ví dụ dấu tiếng Việt và các ký hiệu `↻`, `·` trên thanh trạng thái. Cài [Windows Terminal](https://aka.ms/terminal) từ Microsoft Store hoặc bằng `winget install Microsoft.WindowsTerminal`, rồi chạy Claude Code trong đó.
@@ -187,7 +187,7 @@ Gỡ: xoá mục `statusLine` và bốn mục hook khỏi `settings.json`, khở
 
 ## Đóng góp
 
-Hoan nghênh issue và pull request, nhất là báo cáo chạy thử trên macOS và Linux, hai hệ này chưa được thử. Chạy `node run-tests.js` trước khi mở pull request. Hướng dẫn đồng bộ nhiều máy (git cho cấu hình, Syncthing cho lịch sử hội thoại) sẽ có sau.
+Hoan nghênh issue và pull request, nhất là báo cáo chạy thử trên macOS, hệ này chưa được thử. Chạy `node run-tests.js` trước khi mở pull request. Hướng dẫn đồng bộ nhiều máy (git cho cấu hình, Syncthing cho lịch sử hội thoại) sẽ có sau.
 
 ## Giấy phép
 
