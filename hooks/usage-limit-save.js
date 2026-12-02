@@ -71,6 +71,9 @@ function message(hits, nowSec, today = new Date(), midTurn = false) {
 function run(raw, nowSec = Date.now() / 1000) {
   let input;
   try { input = JSON.parse(raw); } catch { return null; }
+  // agent_id is present only inside a subagent: its tool calls must not get the instruction (a subagent sees too
+  // little to write the handoff) nor use up the once-per-session firing that belongs to the main thread.
+  if (input.agent_id) return null;
   const midTurn = input.hook_event_name === 'PostToolUse';
   if (!midTurn && input.stop_hook_active) return null;
 
@@ -114,6 +117,8 @@ if (require.main === module) {
     assert.strictEqual(run(JSON.stringify({ session_id: 'sid1' }), now), null, 'fires once per session');
     assert.ok(fs.existsSync(path.join(cfg, 'session-data', 'state', 'usage-limit-save-sid1.json')));
     // Mid-turn (PostToolUse): same instruction as context, not a block; then Stop in the same session stays silent.
+    // A subagent's tool call stays silent and does not use up the firing: the main thread still gets it afterwards.
+    assert.strictEqual(run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'PostToolUse', agent_id: 'a1' }), now), null, 'subagent -> silent');
     const mid = JSON.parse(run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'PostToolUse' }), now));
     assert.ok(mid.hookSpecificOutput.additionalContext.includes('Finish only the step in progress') && !mid.decision);
     assert.strictEqual(run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'Stop' }), now), null, 'once per session across both events');
