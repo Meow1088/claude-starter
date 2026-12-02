@@ -121,6 +121,7 @@ Read this section before you install. The kit makes one network call, runs shell
 
 - **Undocumented endpoint**: the per-model weekly limit comes from `https://api.anthropic.com/api/oauth/usage`, the endpoint `/usage` reads. Anthropic does not document it, so it can change or disappear. When it fails, the statusline hides that part.
 - **Your OAuth token**: the request sends the token from `<config dir>/.credentials.json` to `api.anthropic.com` only. The script writes no token anywhere. The cache stores the result and a 12-character hash of the token, so another account's numbers are never shown.
+- **macOS credentials**: on macOS, Claude Code may keep credentials in the Keychain instead of `<config dir>/.credentials.json`. The statusline reads only the file, so if there is none the per-model limit stays hidden. Unverified, reports welcome.
 - **On by default**: set `STATUSLINE_MODEL_LIMITS=0` to turn the call off. The statusline then makes no network call and shows only 5h and 7d.
 - **memcheck runs commands**: `memory/memcheck.py` runs each `check:` line from your memory files with bash. The convention says those commands are read-only, but memcheck does not enforce it. Claude can edit memory files, so read new `check:` lines before you run memcheck.
 - **Files written**: `~/.claude/session-data/usage-limits-<host>.jsonl` (limit log), `~/.claude/session-data/compact/` (compaction summaries), handoff notes `~/.claude/session-data/handoff-<date>.md`, and in `~/.claude/session-data/state/` (created with mode 0700 where the OS honours it; nothing goes to the shared temp folder): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<session id>.json`, `usage-limit-save-<session id>.json` and `scan-monitor-*.json` / `scan-models-*.json` (read offsets of transcripts, so each run reads only new lines). All of these live under `$CLAUDE_CONFIG_DIR` when it is set. The scan caches are not cleaned up automatically; delete the `state/` folder any time.
@@ -177,6 +178,7 @@ python memory/memcheck.py
 - **Broken characters**: use Windows Terminal, see [Requirements](#requirements).
 - **Hooks do not fire on Windows**: check that Git for Windows is installed and that `bash -c "command -v node"` prints a path.
 - **Line 3 is empty**: you use an API key (billed per token), not a Claude Pro or Max subscription, so Claude Code sends no plan limits.
+- **No per-model limit on line 3 (macOS)**: Claude Code may store credentials in the Keychain, not in `.credentials.json`, and the statusline reads only the file. Unverified, reports welcome.
 - **No per-model limit on line 3**: the endpoint failed, the last fetched per-model value is older than 30 minutes, or `STATUSLINE_MODEL_LIMITS=0` is set.
 
 ## Update and uninstall
