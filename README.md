@@ -4,13 +4,14 @@
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
 
-**For Claude Code Pro and Max subscribers who keep hitting the 5-hour or weekly limit: see it coming, and do not lose work when it hits.**
+## Stop losing work when Claude Code hits its limit.
 
-See your Claude Code limits before you hit them, keep long sessions from burning money, and leave a handoff note before a limit cuts you off. Everything is plain Node.js with zero npm dependencies, and nothing is installed automatically: you read a settings snippet and paste it yourself.
+Many statuslines already show your 5-hour and weekly usage. This kit is for Pro and Max subscribers, and it adds two things most of them leave out:
 
-- **Know where you stand**: a 3-line statusline shows context, cost, cache hits, and your 5-hour, weekly and per-model weekly limits.
-- **Avoid costly mistakes**: hooks block two commands that broke real setups, warn when a session gets expensive, and save your work before a limit stops the session.
-- **Keep memory honest**: an optional convention and checker flag stale facts in Claude's memory files and keep `MEMORY.md` under its size cap.
+- **Per-model weekly limits.** The plan also caps some models by the week, and Claude Code does not pass that number to the statusline. Here it sits on the same line as your 5-hour and weekly limits, so you see which model runs out first.
+- **A handoff note before the cut-off.** When the 5-hour limit reaches 90% or the weekly limit reaches 99%, a hook has Claude write what is done, what is pending and the next step to `session-data/handoff-<date>.md`, then stop. It also checks after each tool call, so it catches a long agentic turn before the limit cuts it off.
+
+Around those two: a 3-line statusline (context, cost, cache hits), a hook that warns when a session gets expensive, a guard against two commands that broke real setups, and an optional checker that flags stale facts in Claude's memory files. Everything is plain Node.js with zero npm dependencies, and nothing is installed automatically: you read a settings snippet and paste it yourself.
 
 ![Statusline: model, context, cost, cache hits, and 5-hour, weekly and per-model weekly limits](docs/statusline.svg)
 

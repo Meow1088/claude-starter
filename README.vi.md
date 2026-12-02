@@ -4,13 +4,14 @@
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
 
-**Dành cho người dùng gói Claude Code Pro và Max hay chạm hạn mức 5 giờ hoặc hạn mức tuần: thấy nó đến gần, và không mất việc khi nó cắt.**
+## Đừng mất việc khi Claude Code chạm hạn mức.
 
-Thấy hạn mức Claude Code trước khi chạm trần, chặn phiên dài đốt tiền, và để lại ghi chú bàn giao trước khi hạn mức cắt phiên. Toàn bộ là Node.js thuần, không cần gói npm nào, và không có gì tự cài: bạn đọc đoạn cấu hình rồi tự dán vào.
+Đã có nhiều thanh trạng thái hiện mức dùng 5 giờ và tuần. Bộ này dành cho người dùng gói Pro và Max, và thêm hai thứ phần lớn chúng bỏ qua:
 
-- **Biết mình đang ở đâu**: thanh trạng thái 3 dòng hiện context, chi phí, tỉ lệ trúng cache, cùng hạn mức 5 giờ, hạn mức tuần và hạn mức tuần theo từng model.
-- **Tránh lỗi tốn kém**: hook chặn hai lệnh từng làm hỏng máy thật, cảnh báo khi phiên bắt đầu đắt, và lưu việc trước khi hạn mức dừng phiên.
-- **Giữ memory đúng sự thật**: quy ước và công cụ kiểm (tuỳ chọn) báo những điều đã cũ trong file memory của Claude và giữ `MEMORY.md` dưới trần dung lượng.
+- **Hạn mức tuần theo từng model.** Gói còn giới hạn theo tuần cho một số model, và Claude Code không đưa con số đó cho thanh trạng thái. Ở đây nó nằm cùng dòng với hạn mức 5 giờ và hạn mức tuần, nên bạn thấy model nào sắp hết trước.
+- **Ghi chú bàn giao trước khi bị cắt.** Khi hạn mức 5 giờ dùng tới 90% hoặc hạn mức tuần tới 99%, một hook bắt Claude ghi việc đã xong, việc còn dở và bước tiếp vào `session-data/handoff-<ngày>.md`, rồi dừng. Hook cũng kiểm sau mỗi lần gọi tool, nên bắt kịp một lượt chạy dài trước khi hạn mức cắt ngang.
+
+Đi kèm: thanh trạng thái 3 dòng (context, chi phí, tỉ lệ trúng cache), hook cảnh báo khi phiên bắt đầu đắt, hook chặn hai lệnh từng làm hỏng máy thật, và công cụ kiểm (tuỳ chọn) báo những điều đã cũ trong file memory của Claude. Toàn bộ là Node.js thuần, không cần gói npm nào, và không có gì tự cài: bạn đọc đoạn cấu hình rồi tự dán vào.
 
 ![Thanh trạng thái: model, context, chi phí, tỉ lệ trúng cache, hạn mức 5 giờ, hạn mức tuần và hạn mức tuần theo model](docs/statusline.svg)
 
