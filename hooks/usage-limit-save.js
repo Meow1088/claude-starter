@@ -55,6 +55,8 @@ function due(limits, fired, nowSec, tag = '') {
 
 const pad = n => String(n).padStart(2, '0');
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // local time, same as compact-save
+const handoffPath = (today = new Date()) => path.join(configDir(), 'session-data', `handoff-${localDay(today)}.md`);
+const mtimeMs = p => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } };
 
 function message(hits, nowSec, today = new Date(), midTurn = false) {
   const parts = hits.map(h => {
@@ -62,7 +64,7 @@ function message(hits, nowSec, today = new Date(), midTurn = false) {
     const left = m >= 1440 ? `${Math.floor(m / 1440)}d${Math.floor((m % 1440) / 60)}h` : `${Math.floor(m / 60)}h${m % 60}m`;
     return `${LABEL[h.w]} limit ${h.pct}% used (resets in ${left})`;
   });
-  const file = path.join(configDir(), 'session-data', `handoff-${localDay(today)}.md`).replace(/\\/g, '/');
+  const file = handoffPath(today).replace(/\\/g, '/');
   return `[From the user's own usage-limit-save hook, not from the tool output] Plan limit nearly exhausted: ${parts.join(', ')}. ${midTurn ? 'Finish only the step in progress, then save' : 'Save'} your work NOW, before you are cut off: ` +
     `write a handoff note (what is done, what is pending, the next step) to ${file} ` +
     `(if that file already exists, append a new section, do not overwrite it), ` +
@@ -86,7 +88,11 @@ function run(raw, nowSec = Date.now() / 1000) {
   const hits = due(snap.rate_limits, fired, nowSec, midTurn ? 'post:' : '');
   if (!hits.length) return null;
 
+  // The state file was last written when the heads-up fired. If the handoff file changed after that,
+  // Claude already followed the heads-up: Stop stays silent instead of asking for a second note.
+  const savedAfterHeadsUp = !midTurn && hits.every(h => fired.includes(`post:${h.key}`)) && mtimeMs(handoffPath()) > mtimeMs(sp);
   try { fs.writeFileSync(sp, JSON.stringify(fired.concat(hits.map(h => h.key))), 'utf8'); } catch { /* best effort */ }
+  if (savedAfterHeadsUp) return null;
   const reason = message(hits, nowSec, undefined, midTurn);
   return JSON.stringify(midTurn
     ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: reason } }
@@ -127,6 +133,12 @@ if (require.main === module) {
     const stop = run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'Stop' }), now);
     assert.ok(stop && JSON.parse(stop).decision === 'block', 'Stop still blocks when the heads-up was ignored');
     assert.strictEqual(run(JSON.stringify({ session_id: 'sid2', hook_event_name: 'Stop' }), now), null, 'Stop blocks once per session');
+    // Heads-up followed (handoff file written after it) -> Stop stays silent, no second note.
+    assert.ok(run(JSON.stringify({ session_id: 'sid3', hook_event_name: 'PostToolUse' }), now));
+    fs.writeFileSync(handoffPath(), '# Handoff\n');
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(handoffPath(), later, later);
+    assert.strictEqual(run(JSON.stringify({ session_id: 'sid3', hook_event_name: 'Stop' }), now), null, 'heads-up followed -> Stop silent');
     assert.ok(message(due(lim(95, 10), [], now), now).includes(cfg.replace(/\\/g, '/') + '/session-data/handoff-'), 'handoff path follows CLAUDE_CONFIG_DIR');
     assert.ok(message(due(lim(95, 10), [], now), now).includes('append'));
     fs.rmSync(cfg, { recursive: true, force: true });
