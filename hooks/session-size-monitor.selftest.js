@@ -71,6 +71,22 @@ ok(isCrit(run('m70', transcript('m70', 70, 1000))), '70 messages -> CRIT');
 // transcript() always adds one tool_result line; if it were counted, 44 would become 45.
 eq(run('m44b', transcript('m44b', 44, 1000)), '', 'tool_result does not count as a human message');
 
+// --- Compaction: counts restart at the last compact_boundary; the summary and meta lines are not human messages ---
+{
+  const L = [];
+  for (let i = 0; i < 80; i += 1) L.push(JSON.stringify({ type: 'user', message: { content: 'q' + i } }));
+  L.push(JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 200000 } } }));
+  L.push(JSON.stringify({ type: 'system', subtype: 'compact_boundary' }));
+  L.push(JSON.stringify({ type: 'user', isCompactSummary: true, message: { content: 'This session is being continued...' } }));
+  L.push(JSON.stringify({ type: 'user', isMeta: true, message: { content: 'meta note' } }));
+  L.push(JSON.stringify({ type: 'user', message: { content: 'after 1' } }));
+  L.push(JSON.stringify({ type: 'user', message: { content: 'after 2' } }));
+  L.push(JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 5000 } } }));
+  const p = path.join(tmp, 'compacted.jsonl');
+  fs.writeFileSync(p, L.join('\n'));
+  eq(run('compacted', p), '', '80 msgs + 200K tokens before a compact boundary -> no warning after it');
+}
+
 // --- 1M window: 412K was really measured in one session; must run cleanly ---
 const big = run('big', transcript('big', 10, 412144));
 ok(isCrit(big), '412,144 tokens -> CRIT, no crash');

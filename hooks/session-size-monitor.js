@@ -100,6 +100,12 @@ function scanTranscript(transcriptPath) {
     } catch {
       continue;
     }
+    // After /compact the same file continues: counts restart at the boundary.
+    if (o.type === 'system' && o.subtype === 'compact_boundary') {
+      humanMessages = 0;
+      contextTokens = 0;
+      continue;
+    }
     if (o.type === 'user' && isHumanMessage(o)) humanMessages += 1;
 
     const usage = o && o.message && o.message.usage;
@@ -116,6 +122,7 @@ function scanTranscript(transcriptPath) {
 
 /** Tell a real human message from a tool_result (which also carries role 'user'). */
 function isHumanMessage(o) {
+  if (o.isCompactSummary || o.isMeta) return false; // the compaction summary and injected meta lines are not typed by a human
   const content = o.message && o.message.content;
   if (typeof content === 'string') return content.trim().length > 0;
   if (Array.isArray(content)) {
