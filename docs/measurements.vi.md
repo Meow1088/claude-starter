@@ -24,6 +24,15 @@ Mở phiên mới phải trả khoản làm nóng cache (cache_creation median $
 
 Ngưỡng mặc định suy ra từ đó: cảnh báo ở 45 tin nhắn hoặc 150K token context; nghiêm trọng ở 70 tin nhắn hoặc 180K token. Đều chỉnh được, xem README.
 
-## Quét transcript của statusline
+## Quét transcript: trước và sau khi có bộ nhớ offset (2026-12-02)
 
-`statusline/statusline.js` quét lại toàn bộ transcript của phiên mỗi lần làm mới để dựng badge model: 78 ms trên transcript 18 MB (không ghi lại ngày đo). Nếu thấy chậm với transcript lớn hơn nhiều thì thêm bộ nhớ offset.
+`hooks/session-size-monitor.js` và badge model trong `statusline/statusline.js` từng đọc lại toàn bộ transcript ở mỗi lần chạy. Giờ chúng giữ bộ nhớ offset và chỉ đọc phần mới nối thêm (dòng cuối chưa đủ thì chờ lần sau; file nhỏ đi hoặc bị thay thì quét lại từ đầu).
+
+Đo ngày 2026-12-02 trên Windows, Node 24.18, với transcript 37,05 MB (file lớn nhất trên máy tác giả). Thời gian của cả một tiến trình `node`, gồm khoảng 49 ms khởi động Node, lấy trung vị của 10 lần chạy sau lần đầu:
+
+| Script | Trước (quét hết mỗi lần) | Sau, lần đầu (cache trống) | Sau, các lần kế |
+|---|---|---|---|
+| `session-size-monitor.js` | 261 ms | 200 ms | 57 ms |
+| `statusline.js` (badge model) | 222 ms | 167 ms | 61 ms |
+
+Ghi chú cũ "78 ms trên transcript 18 MB" đo trên transcript và máy khác nên không so sánh được.

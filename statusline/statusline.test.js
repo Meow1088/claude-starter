@@ -17,7 +17,7 @@ function badge(main, subs = []) {
       subs.forEach((s, i) => fs.writeFileSync(path.join(dir, "sid", "subagents", `agent-${i}.jsonl`), s.join("\n") + "\n"));
     }
     const r = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")],
-      { input: JSON.stringify({ transcript_path: transcript }), encoding: "utf8" });
+      { input: JSON.stringify({ transcript_path: transcript }), encoding: "utf8", env: { ...process.env, CLAUDE_CONFIG_DIR: dir } });
     assert.strictEqual(r.status, 0, r.stderr);
     const m = r.stdout.replace(/\x1b\[[0-9;]*m/g, "").match(/\[((?:[A-Z][a-z]+ ?)+)\]/);
     return m ? m[1] : "";
@@ -35,10 +35,40 @@ const shape = JSON.stringify({ type: "api-request-shape", shape: { tools: [{ nam
 assert.strictEqual(badge([line(HA), line("<synthetic>"), shape]), "Ha");
 // Broken lines or a missing transcript must not take the statusline down.
 assert.strictEqual(badge(['{"type":"assistant",broken', line(OP)]), "Op");
+const cfg0 = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
 const r = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")],
-  { input: JSON.stringify({ transcript_path: path.join(os.tmpdir(), "no-such-sl.jsonl") }), encoding: "utf8" });
+  { input: JSON.stringify({ transcript_path: path.join(os.tmpdir(), "no-such-sl.jsonl") }), encoding: "utf8", env: { ...process.env, CLAUDE_CONFIG_DIR: cfg0 } });
+fs.rmSync(cfg0, { recursive: true, force: true });
 assert.strictEqual(r.status, 0);
 assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
+
+// Incremental scan: the badge follows appended lines, ignores a partial last line, and rescans a replaced/shrunk file.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
+  const t = path.join(dir, "sid.jsonl");
+  const show = () => {
+    const o = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")],
+      { input: JSON.stringify({ transcript_path: t }), encoding: "utf8", env: { ...process.env, CLAUDE_CONFIG_DIR: dir } });
+    assert.strictEqual(o.status, 0, o.stderr);
+    const m = o.stdout.replace(/\x1b\[[0-9;]*m/g, "").match(/\[((?:[A-Z][a-z]+ ?)+)\]/);
+    return m ? m[1] : "";
+  };
+  try {
+    fs.writeFileSync(t, line(HA) + "\n");
+    assert.strictEqual(show(), "Ha");
+    fs.appendFileSync(t, line(OP)); // no newline yet: not consumed
+    assert.strictEqual(show(), "Ha");
+    fs.appendFileSync(t, "\n");
+    assert.strictEqual(show(), "Op Ha");
+    fs.writeFileSync(t, line(SO) + "\n"); // replaced by a different, smaller file
+    assert.strictEqual(show(), "So");
+    fs.writeFileSync(t, line(HA) + "\n" + line(HA) + "\n" + line(HA) + "\n"); // replaced by a larger one
+    assert.strictEqual(show(), "Ha");
+    assert.ok(fs.readdirSync(path.join(dir, "session-data", "state")).some((f) => f.startsWith("scan-models-")), "cache lives under the config dir");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 // Limits line: per-model weekly limit comes from the usage cache; every line fits a 46-col phone terminal.
 {

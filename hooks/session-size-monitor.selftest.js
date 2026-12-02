@@ -13,9 +13,9 @@ const { execFileSync } = require('child_process');
 
 const HOOK = path.join(__dirname, 'session-size-monitor.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sesssize-'));
-// The hook keeps its debounce state in os.tmpdir() -> point the child's tmpdir at `tmp`
+// The hook keeps its debounce state and scan cache under the config dir -> point it (and tmpdir) at `tmp`
 // so every run starts clean and the previous run's level cannot silence it.
-const HERMETIC = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp };
+const HERMETIC = { ...process.env, TMPDIR: tmp, TMP: tmp, TEMP: tmp, CLAUDE_CONFIG_DIR: tmp };
 // This test asserts the DEFAULT thresholds -> drop any override from the runner's shell,
 // otherwise someone who set SESSION_SIZE_* would see a bogus failure.
 for (const k of Object.keys(HERMETIC)) if (k.startsWith('SESSION_SIZE')) delete HERMETIC[k];
@@ -39,7 +39,7 @@ function transcript(name, msgs, tokens) {
     message: { usage: { input_tokens: 10, cache_read_input_tokens: Math.max(0, tokens - 10) } },
   }));
   const p = path.join(tmp, name + '.jsonl');
-  fs.writeFileSync(p, lines.join('\n'));
+  fs.writeFileSync(p, lines.join('\n') + '\n');
   return p;
 }
 
@@ -83,8 +83,25 @@ eq(run('m44b', transcript('m44b', 44, 1000)), '', 'tool_result does not count as
   L.push(JSON.stringify({ type: 'user', message: { content: 'after 2' } }));
   L.push(JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 5000 } } }));
   const p = path.join(tmp, 'compacted.jsonl');
-  fs.writeFileSync(p, L.join('\n'));
+  fs.writeFileSync(p, L.join('\n') + '\n');
   eq(run('compacted', p), '', '80 msgs + 200K tokens before a compact boundary -> no warning after it');
+}
+
+// --- Incremental reading: only appended bytes are read; a partial last line waits for its newline ---
+{
+  const p = transcript('inc', 44, 1000);
+  eq(run('inc', p), '', '44 messages -> silent');
+  const human = (i) => JSON.stringify({ type: 'user', message: { content: 'more ' + i } });
+  fs.appendFileSync(p, human(1)); // no trailing newline yet: line is incomplete
+  eq(run('inc', p), '', 'partial last line is not counted');
+  fs.appendFileSync(p, '\n');
+  ok(isWarn(run('inc', p)), 'once the line is complete it counts: 45 -> WARN');
+  // file replaced by a smaller one -> full rescan, not a stale count
+  fs.writeFileSync(p, transcript('inc-small', 5, 1000) && fs.readFileSync(path.join(tmp, 'inc-small.jsonl')));
+  eq(run('inc', p), '', 'shrunk file is rescanned from the start');
+  // replaced by a LARGER, different file -> head differs -> full rescan (50 msgs, not 5 + appended)
+  fs.writeFileSync(p, fs.readFileSync(transcript('inc-big', 50, 1000)));
+  ok(isWarn(run('inc', p)), 'replaced larger file is rescanned: 50 -> WARN');
 }
 
 // --- 1M window: 412K was really measured in one session; must run cleanly ---

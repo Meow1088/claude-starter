@@ -17,7 +17,7 @@ const until = (epochSec) => {
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
   return d ? `${d}d${h}h` : h ? `${h}h${m % 60}m` : `${m}m`;
 };
-const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+const { configDir, scanIncremental, cacheKey } = require("../lib/state.js");
 
 function limit(name, l) {
   if (!l || typeof l.used_percentage !== "number") return `${name} ?`;
@@ -72,19 +72,18 @@ async function modelLimits() {
 const BADGE_ORDER = ["Fa", "Op", "So", "Ha"];
 
 // Adds to `seen` the short name of every model that ran in one transcript file.
+// Incremental: only bytes appended since the last render are read (per-file offset cache in <config dir>/session-data/state/).
 function collectModels(file, seen) {
-  let text;
-  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
-  for (const l of text.split("\n")) {
-    if (!l.includes('"type":"assistant"')) continue; // other entries can quote model ids (api-request-shape)
+  const st = scanIncremental(file, cacheKey("scan-models", file), () => ({ m: [] }), (state, l) => {
+    if (!l.includes('"type":"assistant"')) return; // other entries can quote model ids (api-request-shape)
     let msg;
-    try { msg = JSON.parse(l).message; } catch { continue; }
+    try { msg = JSON.parse(l).message; } catch { return; }
     const name = msg?.model?.replace("claude-", "");
-    if (name && name !== "<synthetic>") seen.add(name[0].toUpperCase() + name[1]);
-  }
+    if (name && name !== "<synthetic>") { const s = name[0].toUpperCase() + name[1]; if (!state.m.includes(s)) state.m.push(s); }
+  });
+  for (const s of st?.m ?? []) seen.add(s);
 }
 
-// note: rescans the whole session on each refresh (78 ms on an 18 MB transcript), keep an offset cache if that grows.
 function modelBadge(transcript) {
   if (typeof transcript !== "string") return "";
   const seen = new Set();

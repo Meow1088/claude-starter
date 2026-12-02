@@ -41,6 +41,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { scanIncremental, cacheKey } = require('../lib/state.js');
 
 const DEFAULTS = {
   msgWarn: 45,
@@ -78,35 +79,25 @@ function readStdin() {
 }
 
 /**
- * Scan the transcript JSONL -> { humanMessages, contextTokens }.
- * contextTokens comes from the usage of the last assistant message.
+ * Scan the transcript JSONL -> { humanMessages, contextTokens }, counted after the last compact_boundary.
+ * contextTokens comes from the usage of the last assistant message. Incremental: only bytes appended since the
+ * previous run are read (cache in <config dir>/session-data/state/, see lib/state.js).
  */
 function scanTranscript(transcriptPath) {
-  let humanMessages = 0;
-  let contextTokens = 0;
-  let raw;
-  try {
-    raw = fs.readFileSync(transcriptPath, 'utf8');
-  } catch {
-    return { humanMessages: 0, contextTokens: 0 };
-  }
-
-  for (const line of raw.split('\n')) {
-    const s = line.trim();
-    if (!s) continue;
+  const st = scanIncremental(transcriptPath, cacheKey('scan-monitor', transcriptPath), () => ({ h: 0, t: 0 }), (state, line) => {
     let o;
     try {
-      o = JSON.parse(s);
+      o = JSON.parse(line);
     } catch {
-      continue;
+      return;
     }
     // After /compact the same file continues: counts restart at the boundary.
     if (o.type === 'system' && o.subtype === 'compact_boundary') {
-      humanMessages = 0;
-      contextTokens = 0;
-      continue;
+      state.h = 0;
+      state.t = 0;
+      return;
     }
-    if (o.type === 'user' && isHumanMessage(o)) humanMessages += 1;
+    if (o.type === 'user' && isHumanMessage(o)) state.h += 1;
 
     const usage = o && o.message && o.message.usage;
     if (usage) {
@@ -114,10 +105,10 @@ function scanTranscript(transcriptPath) {
         (usage.input_tokens || 0) +
         (usage.cache_read_input_tokens || 0) +
         (usage.cache_creation_input_tokens || 0);
-      if (t > 0) contextTokens = t; // keep the latest usage
+      if (t > 0) state.t = t; // keep the latest usage
     }
-  }
-  return { humanMessages, contextTokens };
+  });
+  return st ? { humanMessages: st.h, contextTokens: st.t } : { humanMessages: 0, contextTokens: 0 };
 }
 
 /** Tell a real human message from a tool_result (which also carries role 'user'). */

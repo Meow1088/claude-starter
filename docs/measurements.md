@@ -24,6 +24,15 @@ Starting a new session pays a cache warm-up (cache_creation median $0.67) and th
 
 Default thresholds derived from this: warn at 45 human messages or 150K context tokens; critical at 70 messages or 180K tokens. All overridable, see the README.
 
-## Statusline transcript scan
+## Transcript scan: before and after the offset cache (2026-12-02)
 
-`statusline/statusline.js` rescans the whole session transcript on each refresh to build the model badges: 78 ms on an 18 MB transcript (date not recorded). If that becomes noticeable on much larger transcripts, keep an offset cache.
+`hooks/session-size-monitor.js` and the model badge in `statusline/statusline.js` used to re-read the whole transcript on every run. They now keep an offset cache and read only the appended bytes (a partial last line waits for its newline; a shrunk or replaced file is rescanned).
+
+Measured on 2026-12-02 on Windows with Node 24.18, on a 37.05 MB transcript (the largest on the author's machine). Wall time of one whole `node` process, including about 49 ms of Node startup, median of 10 runs after the first:
+
+| Script | Before (full scan every run) | After, first run (cold cache) | After, later runs |
+|---|---|---|---|
+| `session-size-monitor.js` | 261 ms | 200 ms | 57 ms |
+| `statusline.js` (model badge) | 222 ms | 167 ms | 61 ms |
+
+The earlier note, "78 ms on an 18 MB transcript", was a different transcript and machine, so it is not comparable.
