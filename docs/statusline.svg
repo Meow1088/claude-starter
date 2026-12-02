@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="92" viewBox="0 0 360 92" role="img" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+  <title>claude-starter statusline, sample data</title>
+  <rect width="360" height="92" rx="8" fill="#0d1117"/>
+  <text x="16" y="30" xml:space="preserve"><tspan fill="#bc8cff">Fable 5.2•medium</tspan><tspan fill="#e6edf3"> </tspan><tspan fill="#3fb950">41%</tspan><tspan fill="#e6edf3">/1M $12.345</tspan></text>
+  <text x="16" y="52" xml:space="preserve"><tspan fill="#e6edf3">R412k CH98.5% </tspan><tspan fill="#8b949e">[Fa Op Ha]</tspan></text>
+  <text x="16" y="74" xml:space="preserve"><tspan fill="#e6edf3">5h </tspan><tspan fill="#3fb950">62%</tspan><tspan fill="#e6edf3"> </tspan><tspan fill="#8b949e">↻ 2h14m</tspan><tspan fill="#e6edf3"> </tspan><tspan fill="#8b949e">·</tspan><tspan fill="#e6edf3"> 7d </tspan><tspan fill="#3fb950">35%</tspan><tspan fill="#e6edf3"> </tspan><tspan fill="#8b949e">↻ 4d6h</tspan><tspan fill="#e6edf3"> </tspan><tspan fill="#8b949e">·</tspan><tspan fill="#e6edf3"> Fa </tspan><tspan fill="#d29922">78%</tspan></text>
+</svg>

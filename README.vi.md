@@ -4,11 +4,17 @@
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
 
+**Dành cho người dùng gói Claude Code Pro và Max hay chạm hạn mức 5 giờ hoặc hạn mức tuần: thấy nó đến gần, và không mất việc khi nó cắt.**
+
 Thấy hạn mức Claude Code trước khi chạm trần, chặn phiên dài đốt tiền, và để lại ghi chú bàn giao trước khi hạn mức cắt phiên. Toàn bộ là Node.js thuần, không cần gói npm nào, và không có gì tự cài: bạn đọc đoạn cấu hình rồi tự dán vào.
 
 - **Biết mình đang ở đâu**: thanh trạng thái 3 dòng hiện context, chi phí, tỉ lệ trúng cache, cùng hạn mức 5 giờ, hạn mức tuần và hạn mức tuần theo từng model.
 - **Tránh lỗi tốn kém**: hook chặn hai lệnh từng làm hỏng máy thật, cảnh báo khi phiên bắt đầu đắt, và lưu việc trước khi hạn mức dừng phiên.
 - **Giữ memory đúng sự thật**: quy ước và công cụ kiểm (tuỳ chọn) báo những điều đã cũ trong file memory của Claude và giữ `MEMORY.md` dưới trần dung lượng.
+
+![Thanh trạng thái: model, context, chi phí, tỉ lệ trúng cache, hạn mức 5 giờ, hạn mức tuần và hạn mức tuần theo model](docs/statusline.svg)
+
+*Dữ liệu mẫu.*
 
 ## Mục lục
 
@@ -19,7 +25,7 @@ Thấy hạn mức Claude Code trước khi chạm trần, chặn phiên dài đ
 - [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư)
 - [Cấu hình](#cấu-hình)
 - [Báo cáo mức dùng](#báo-cáo-mức-dùng)
-- [Quy ước memory](#quy-ước-memory)
+- [Nâng cao (tuỳ chọn)](#nâng-cao-tuỳ-chọn)
 - [Xử lý sự cố](#xử-lý-sự-cố)
 - [Cập nhật và gỡ cài đặt](#cập-nhật-và-gỡ-cài-đặt)
 - [Đóng góp](#đóng-góp)
@@ -47,11 +53,13 @@ Chạy các lệnh dưới trong Git Bash (Windows) hoặc terminal (macOS, Linu
    cd claude-starter
    ```
 
-2. In đoạn cấu hình cho bản clone của bạn. Lệnh này in đường dẫn tuyệt đối trên máy bạn và không sửa file nào:
+2. In đoạn cấu hình cho bản clone của bạn. Lệnh này in đường dẫn tuyệt đối trên máy bạn và không sửa file nào. Nên bắt đầu với bản tối thiểu (thanh trạng thái + bàn giao khi chạm hạn mức):
 
    ```bash
-   node install.js
+   node install.js --minimal
    ```
+
+   Muốn đủ bộ? `node install.js` in đoạn cấu hình đầy đủ.
 
 3. Mở `~/.claude/settings.json` (trên Windows: `C:\Users\ten_user_cua_ban\.claude\settings.json`) và thêm đoạn cấu hình, xem [Gộp đoạn cấu hình](#gộp-đoạn-cấu-hình).
 4. Khởi động lại Claude Code.
@@ -84,17 +92,26 @@ Chỉ muốn vài phần? Chỉ thêm các mục đó. Mỗi phần chạy độ
 
 Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5 giờ và 7 ngày, `/usage`, plugin và hook. Bộ này thêm các phần sau:
 
+**Cốt lõi** (đây là phần `node install.js --minimal` in ra):
+
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
 | `statusline/statusline.js` | thanh trạng thái | Hiện model và effort, % context, chi phí phiên, cache đọc và tỉ lệ trúng, các model đã chạy trong phiên (kể cả subagent), hạn mức 5h / 7d / tuần theo model. Hạn mức tuần theo model không có trong dữ liệu Claude Code đưa cho thanh trạng thái, nên script đọc nó từ endpoint nêu ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư). Mỗi lần các % này đổi, script ghi một dòng log. |
-| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
+| `hooks/usage-limit-save.js` | Stop | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Mỗi phiên và mỗi kỳ hạn mức chỉ một lần. |
+
+**Có thêm trong đoạn cấu hình đầy đủ** (`node install.js`):
+
+| Phần | Sự kiện | Làm gì |
+|---|---|---|
 | `hooks/session-size-monitor.js` | PostToolUse, mọi tool | Cảnh báo khi đạt 45 tin nhắn người dùng hoặc 150K token context, cảnh báo mạnh hơn ở 70 tin nhắn hoặc 180K token. Nhắc lại khi lên mức, rồi cứ 10 lần gọi tool ở cùng mức. Dưới ngưỡng thì im lặng. |
 | `hooks/compact-save.js` | PostCompact | Lưu bản tóm tắt mỗi lần nén ngữ cảnh vào `~/.claude/session-data/compact/` và xoá các bản tóm tắt của chính nó cũ hơn `COMPACT_SAVE_KEEP_DAYS` ngày (mặc định 30, `0` là giữ mãi). Bản tóm tắt có thể chứa nội dung nhạy cảm từ phiên làm việc, nên hãy coi thư mục đó như transcript của bạn. |
-| `hooks/usage-limit-save.js` | Stop | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Mỗi phiên và mỗi kỳ hạn mức chỉ một lần. |
-| `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB, không có link chết, không có file mồ côi. |
-| `memory/templates/` | không | Mẫu ngắn `CLAUDE.md`, `STATUS.md` và `QUIRKS.md` cho một project. |
+
+**Công cụ**:
+
+| Phần | Sự kiện | Làm gì |
+|---|---|---|
 | `tools/usage-report.js` | chạy tay | Đọc log của thanh trạng thái và cho biết mỗi phiên đã dùng bao nhiêu của từng hạn mức. |
-| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn, đường dẫn đặt trong dấu nháy đơn nên `$` và dấu backtick trong đó không gây hại. Không ghi file nào. `--json` chỉ in phần JSON. |
+| `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn, đường dẫn đặt trong dấu nháy đơn nên `$` và dấu backtick trong đó không gây hại. Không ghi file nào. `--minimal` chỉ in thanh trạng thái và hook Stop. `--json` chỉ in phần JSON. |
 | `run-tests.js` | chạy tay | Chạy test của mọi phần. |
 
 Vì sao chọn các ngưỡng này? Chi phí mỗi lượt tăng theo độ dài context, vì mỗi lượt phải đọc lại toàn bộ context đã cache. Trên các phiên của tác giả, mở phiên mới chỉ có lời khi còn hơn khoảng 12 lượt việc. Số liệu ở [docs/measurements.vi.md](docs/measurements.vi.md), đo trên phiên của một người dùng.
@@ -159,7 +176,17 @@ node tools/usage-report.js
 
 Với mỗi phiên, bảng cho biết phiên đã dùng bao nhiêu điểm % của hạn mức 7 ngày, 5 giờ và từng hạn mức tuần theo model, kèm tổng theo tuần. Hạn mức thuộc về tài khoản, nên phần dùng trên claude.ai hoặc ở phiên không có thanh trạng thái này sẽ bị tính vào phiên ghi log kế tiếp. % là số nguyên, nên phiên ngắn có thể hiện 0.
 
-## Quy ước memory
+## Nâng cao (tuỳ chọn)
+
+Các phần này không cần cho việc theo dõi hạn mức. Đoạn cấu hình đầy đủ của `node install.js` có kèm mục PreToolUse của hook chặn lệnh; bỏ mục đó đi nếu bạn không muốn. `--minimal` không bao giờ có nó.
+
+| Phần | Sự kiện | Làm gì |
+|---|---|---|
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
+| `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB, không có link chết, không có file mồ côi. |
+| `memory/templates/` | không | Mẫu ngắn `CLAUDE.md`, `STATUS.md` và `QUIRKS.md` cho một project. |
+
+### Quy ước memory
 
 [memory/MEMORY-PROTOCOL.vi.md](memory/MEMORY-PROTOCOL.vi.md) mô tả các file cho từng project (`CLAUDE.md`, `memory/STATUS.md`, `memory/QUIRKS.md`), cách chia 3 tầng để `MEMORY.md` luôn nhỏ, và dòng `check:` để một điều ghi trong memory tự chứng minh:
 

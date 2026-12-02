@@ -4,11 +4,17 @@
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
 
+**For Claude Code Pro and Max subscribers who keep hitting the 5-hour or weekly limit: see it coming, and do not lose work when it hits.**
+
 See your Claude Code limits before you hit them, keep long sessions from burning money, and leave a handoff note before a limit cuts you off. Everything is plain Node.js with zero npm dependencies, and nothing is installed automatically: you read a settings snippet and paste it yourself.
 
 - **Know where you stand**: a 3-line statusline shows context, cost, cache hits, and your 5-hour, weekly and per-model weekly limits.
 - **Avoid costly mistakes**: hooks block two commands that broke real setups, warn when a session gets expensive, and save your work before a limit stops the session.
 - **Keep memory honest**: an optional convention and checker flag stale facts in Claude's memory files and keep `MEMORY.md` under its size cap.
+
+![Statusline: model, context, cost, cache hits, and 5-hour, weekly and per-model weekly limits](docs/statusline.svg)
+
+*Sample data.*
 
 ## Contents
 
@@ -19,7 +25,7 @@ See your Claude Code limits before you hit them, keep long sessions from burning
 - [Security and privacy](#security-and-privacy)
 - [Configuration](#configuration)
 - [Usage report](#usage-report)
-- [Memory convention](#memory-convention)
+- [Advanced (optional)](#advanced-optional)
 - [Troubleshooting](#troubleshooting)
 - [Update and uninstall](#update-and-uninstall)
 - [Contributing](#contributing)
@@ -47,11 +53,13 @@ Run these commands in Git Bash (Windows) or your terminal (macOS, Linux), from t
    cd claude-starter
    ```
 
-2. Print the settings snippet for your clone. It shows the absolute paths for your machine and changes no file:
+2. Print the settings snippet for your clone. It shows the absolute paths for your machine and changes no file. Start with the minimal one (statusline + limit handoff):
 
    ```bash
-   node install.js
+   node install.js --minimal
    ```
+
+   Want everything? `node install.js` prints the full snippet.
 
 3. Open `~/.claude/settings.json` (on Windows: `C:\Users\your_user_name\.claude\settings.json`) and add the snippet, see [Merge the snippet](#merge-the-snippet).
 4. Restart Claude Code.
@@ -84,17 +92,26 @@ Want only some modules? Add only those entries. Each module works on its own.
 
 Stock Claude Code already has auto-memory, a statusline that receives your 5-hour and 7-day limits, `/usage`, plugins and hooks. This kit adds the following on top:
 
+**Core** (this is what `node install.js --minimal` prints):
+
 | Module | Event | What it does |
 |---|---|---|
 | `statusline/statusline.js` | statusline | Shows model and effort, context %, session cost, cache read and hit ratio, the models used in this session (subagents included), and 5h / 7d / per-model weekly limits. The per-model weekly limit is not part of the statusline input, so the script reads it from the endpoint described in [Security and privacy](#security-and-privacy). It logs a line each time one of those percentages changes. |
-| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
+| `hooks/usage-limit-save.js` | Stop | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. Fires once per session and limit window. |
+
+**Also in the full snippet** (`node install.js`):
+
+| Module | Event | What it does |
+|---|---|---|
 | `hooks/session-size-monitor.js` | PostToolUse, all tools | Warns at 45 human messages or 150K context tokens, and warns harder at 70 messages or 180K tokens. It repeats when the level rises, then every 10 tool calls at the same level. Silent below the thresholds. |
 | `hooks/compact-save.js` | PostCompact | Saves each compaction summary to `~/.claude/session-data/compact/` and deletes its own summaries older than `COMPACT_SAVE_KEEP_DAYS` days (default 30, `0` keeps them forever). Summaries can contain sensitive content from your session, so treat that folder like your transcripts. |
-| `hooks/usage-limit-save.js` | Stop | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. Fires once per session and limit window. |
-| `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB, no dead links, no orphan files. |
-| `memory/templates/` | none | Short `CLAUDE.md`, `STATUS.md` and `QUIRKS.md` templates for a project. |
+
+**Tools**:
+
+| Module | Event | What it does |
+|---|---|---|
 | `tools/usage-report.js` | run by hand | Reads the statusline log and shows how much of each limit every session used. |
-| `install.js` | run by hand | Prints the settings snippet for your clone, with the path in single quotes so `$` and backticks in it are safe. It writes no file. `--json` prints only the JSON. |
+| `install.js` | run by hand | Prints the settings snippet for your clone, with the path in single quotes so `$` and backticks in it are safe. It writes no file. `--minimal` prints only the statusline and the Stop hook. `--json` prints only the JSON. |
 | `run-tests.js` | run by hand | Runs every module's test. |
 
 Why these thresholds? Cost per turn grows with context, because each turn re-reads the cached context. On the author's sessions, a fresh session paid off only when more than about 12 turns of work were left. See [docs/measurements.md](docs/measurements.md) for the numbers, which come from one user's sessions.
@@ -159,7 +176,17 @@ node tools/usage-report.js
 
 For each session it prints how many points of the 7-day, 5-hour and each per-model weekly limit the session used, plus weekly totals. Limits belong to the account, so usage from claude.ai or from a session without this statusline counts against the next session that logs. Percentages are whole numbers, so a short session can show 0.
 
-## Memory convention
+## Advanced (optional)
+
+These parts are not needed for limit tracking. The full snippet from `node install.js` includes the guard's PreToolUse entry; leave it out if you do not want it. `--minimal` never includes it.
+
+| Module | Event | What it does |
+|---|---|---|
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
+| `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB, no dead links, no orphan files. |
+| `memory/templates/` | none | Short `CLAUDE.md`, `STATUS.md` and `QUIRKS.md` templates for a project. |
+
+### Memory convention
 
 [memory/MEMORY-PROTOCOL.md](memory/MEMORY-PROTOCOL.md) describes the per-project files (`CLAUDE.md`, `memory/STATUS.md`, `memory/QUIRKS.md`), a 3-tier layout that keeps `MEMORY.md` small, and the `check:` line that lets a fact prove itself:
 
