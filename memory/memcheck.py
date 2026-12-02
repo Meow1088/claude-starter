@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HOME = Path.home()
+CHECK_CWD = HOME / ".claude"  # falls back to HOME where ~/.claude does not exist (fresh machine, CI)
 CHECK = re.compile(r"^\s*(?:[-*]\s*)?check:\s*`([^`]+)`\s*(?:[—–-]+\s*(.*))?$")
 INDEX_LINK = re.compile(r"\]\(([^)#]+\.md)\)")
 SKIP_RC = 77
@@ -94,7 +95,7 @@ def structure(mem_dir: Path) -> list[Result]:
 def run_one(bash: str, check: tuple) -> Result:
     name, line_no, cmd, claim = check
     try:
-        r = subprocess.run([bash, "-c", cmd], cwd=HOME / ".claude", capture_output=True,
+        r = subprocess.run([bash, "-c", cmd], cwd=CHECK_CWD if CHECK_CWD.is_dir() else HOME, capture_output=True,
                            text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_S,
                            stdin=subprocess.DEVNULL)
         out = (r.stdout + r.stderr).strip().splitlines()

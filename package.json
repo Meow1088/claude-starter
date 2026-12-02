@@ -1,0 +1,8 @@
+{
+  "name": "claude-starter",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node run-tests.js" }
+}
