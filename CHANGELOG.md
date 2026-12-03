@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.4.0)
+## 0.4.0 (2026-12-03)
 
 ### Fixed
 - Handoff hook: with several sessions open, one session's note no longer silences another session's Stop. Each note now starts with a line naming its session, and Stop checks for its own.
