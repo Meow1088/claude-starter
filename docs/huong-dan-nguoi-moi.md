@@ -26,7 +26,7 @@ Bản Word của tài liệu này: [huong-dan-nguoi-moi.docx](huong-dan-nguoi-mo
 
 ## Bước 1. Mở terminal
 
-Terminal là cửa sổ gõ lệnh. Mọi lệnh trong tài liệu này gõ vào đó rồi bấm Enter.
+Terminal là cửa sổ gõ lệnh. Mọi lệnh trong tài liệu này gõ vào đó rồi bấm Enter. (Windows: từ bước 6 trở đi bạn chuyển sang Git Bash; bước 6 có hướng dẫn.)
 
 - **Windows:** dùng **Windows Terminal**. Windows 11 có sẵn; Windows 10 thì cài từ Microsoft Store (tìm "Windows Terminal"). Đừng dùng cửa sổ cmd cũ: Claude Code hiện vỡ chữ có dấu và ký hiệu trên thanh trạng thái. Mở Windows Terminal, tab mặc định là **PowerShell**, dấu nhắc trông như `PS C:\Users\ten-ban>`.
 - **macOS:** mở **Terminal** (Launchpad → Other → Terminal, hoặc Cmd+Space gõ "Terminal").
@@ -128,7 +128,7 @@ Từ bước này, **Windows dùng Git Bash** (menu Start → gõ "Git Bash"), k
 
    ```bash
    mkdir -p ~/.claude
-   if [ -e ~/.claude/settings.json ]; then echo "Da co settings.json: gop tay theo README"; else node install.js --minimal --json > ~/.claude/settings.json && echo "Da ghi ~/.claude/settings.json"; fi
+   if [ -s ~/.claude/settings.json ]; then echo "Da co settings.json: gop tay theo README"; else node install.js --minimal --json > ~/.claude/settings.json.new && mv ~/.claude/settings.json.new ~/.claude/settings.json && echo "Da ghi ~/.claude/settings.json"; fi
    ```
 
    - Thấy `Da ghi ~/.claude/settings.json`: xong, làm tiếp mục 3 ngay dưới.
@@ -175,7 +175,7 @@ Mở terminal (Windows: Windows Terminal), vào thư mục dự án của bạn,
 2. Tỉ lệ trúng cache.
 3. Hạn mức 5 giờ, hạn mức tuần, và hạn mức tuần theo từng model.
 
-Dòng 3 cần vài giây và một lượt trả lời đầu tiên mới có số. Khi hạn mức 5 giờ tới 97% (hoặc tuần tới 99%), hook sẽ bắt Claude ghi ghi chú bàn giao vào `~/.claude/session-data/handoff-<ngày>.md` trước khi dừng, để phiên sau làm tiếp.
+Dòng 3 cần vài giây và một lượt trả lời đầu tiên mới có số. Khi hạn mức 5 giờ tới 97% (hoặc tuần tới 99%), hook sẽ bắt Claude ghi ghi chú bàn giao vào `~/.claude/session-data/handoff-<ngày>.md` trước khi dừng, để phiên sau làm tiếp. Muốn dùng, mở phiên mới và nhờ Claude đọc `~/.claude/session-data/handoff-<ngày>.md` rồi làm tiếp từ đó.
 
 ## Lỗi thường gặp
 
@@ -187,7 +187,7 @@ Dòng 3 cần vài giây và một lượt trả lời đầu tiên mới có s�
 | Không thấy thanh trạng thái | Khởi động lại Claude Code. Vẫn không có: chạy `node install.js --json` trong thư mục `claude-starter`, so đường dẫn ở `statusLine.command` với `~/.claude/settings.json`. |
 | Hook không chạy trên Windows | Kiểm đã cài Git for Windows và lệnh `command -v node` (gõ trong Git Bash) in ra một đường dẫn. |
 | Dòng 3 trống | Bạn đang dùng API key (Console, trả theo token), không phải gói Pro/Max, nên Claude Code không gửi số hạn mức. |
-| Lệnh `if [ -e ...` báo lỗi cú pháp | Bạn đang ở PowerShell. Mở Git Bash rồi chạy lại. |
+| Lệnh `if [ -s ...` báo lỗi cú pháp | Bạn đang ở PowerShell. Mở Git Bash rồi chạy lại. |
 
 ## Gỡ
 

@@ -71,18 +71,22 @@ function due(limits, fired, nowSec, tag = '', models = []) {
 /** The model this session runs on, as the statusline last saw it: { id, display_name }, or null when unknown. */
 const sessionModel = sessionId => (safeSid(sessionId) ? readJson(statePath(`session-model-${safeSid(sessionId)}.json`), null) : null);
 
+const MODEL_FAMILIES = ['fable', 'opus', 'sonnet', 'haiku'];
+
 /**
- * Does the per-model limit named `limitName` (e.g. "Fable", "Claude Fable 5") concern a session on `mine`?
- * Compares the family word(s) of the limit name with the session's model id + display name. Anything we cannot
- * tell (no session model, no usable word) counts as yes: an extra note is cheaper than a missing one.
+ * Does the limit named `limitName` (e.g. "Fable", "Claude Fable 5", "All models") concern a session on `mine`?
+ * A name with no known model family applies to every session. Otherwise the session's model id + display name must
+ * hold one of the families the name mentions. Anything we cannot tell (no session model) counts as yes: an extra
+ * note is cheaper than a missing one.
  */
 function concerns(limitName, mine) {
+  const name = String(limitName || '').toLowerCase();
+  const named = MODEL_FAMILIES.filter(f => name.includes(f));
+  if (!named.length) return true;
   if (!mine || typeof mine !== 'object') return true;
   const hay = `${mine.display_name || ''} ${mine.id || ''}`.toLowerCase();
   if (!hay.trim()) return true;
-  const words = String(limitName || '').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3 && w !== 'claude');
-  if (!words.length) return true;
-  return words.some(w => hay.includes(w));
+  return named.some(f => hay.includes(f));
 }
 
 const pad = n => String(n).padStart(2, '0');
@@ -210,6 +214,7 @@ if (require.main === module) {
     assert.ok(concerns('Fable', fa) && !concerns('Fable', son), 'family word decides');
     assert.ok(concerns('Claude Fable 5', fa) && !concerns('Claude Fable 5', son), '"claude" and version digits are not family words');
     assert.ok(concerns('Fable', null) && concerns('Fable', {}) && concerns('', son) && concerns('5.2', son), 'cannot tell -> fires');
+    assert.ok(concerns('All models', son) === true && concerns('Premium', son) === true, 'no family in the limit name -> every session');
     assert.ok(concerns('Fable', { id: 'claude-fable-5-2', display_name: '' }), 'id alone is enough');
     fs.writeFileSync(statePath('session-model-sidSon.json'), JSON.stringify(son));
     fs.writeFileSync(statePath('session-model-sidFab.json'), JSON.stringify(fa));

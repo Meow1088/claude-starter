@@ -51,7 +51,7 @@ function scopedLimits(api) {
     .map((l) => {
       const out = { name: l.scope.model.display_name.slice(0, 2), percent: l.percent, model: l.scope.model.display_name };
       const at = Date.parse(l.resets_at) / 1000; // the endpoint gives an ISO string
-      if (Number.isFinite(at)) out.resets_at = at;
+      if (Number.isFinite(at)) out.resets_at = Math.round(at / 60) * 60; // the endpoint jitters in the fraction; round to the minute so the once-per-window key is stable
       return out;
     });
 }
@@ -182,17 +182,27 @@ function saveRateLimits(j, perModel = []) {
     try { prev = JSON.parse(fs.readFileSync(snap, "utf8")); } catch {}
     // An empty model list (fetch failed / stale) must not look like "model % changed": reuse the previous one for comparison.
     const modelsKey = perModel.length ? JSON.stringify(models) : prev?.modelsKey ?? "";
-    const h5 = round(rl.five_hour?.used_percentage), d7 = round(rl.seven_day?.used_percentage);
+    // An idle session re-rendering must not overwrite a newer, higher number: merge per window with the previous snapshot.
+    const nowSec = Date.now() / 1000;
+    const merged = { ...rl };
+    for (const w of ["five_hour", "seven_day"]) {
+      const cur = rl[w], old = prev?.rate_limits?.[w];
+      if (!cur || !old) continue;
+      const sameWindowHigher = old.resets_at === cur.resets_at && old.used_percentage > cur.used_percentage;
+      const curExpiredOldLive = cur.resets_at <= nowSec && old.resets_at > nowSec;
+      if (sameWindowHigher || curExpiredOldLive) merged[w] = old;
+    }
+    const h5 = round(merged.five_hour?.used_percentage), d7 = round(merged.seven_day?.used_percentage);
     const key = [h5, d7, modelsKey].join("/");
     // models: full names + reset times for hooks/usage-limit-save.js; only this render's numbers (empty = stale, hook stays quiet).
     const snapModels = perModel.map((m) => ({ name: m.model || m.name, used_percentage: m.percent, resets_at: m.resets_at }));
-    writeAtomic(snap, JSON.stringify({ at: Date.now(), rate_limits: rl, models: snapModels, key, modelsKey }));
+    writeAtomic(snap, JSON.stringify({ at: Date.now(), rate_limits: merged, models: snapModels, key, modelsKey }));
     if (prev?.key === key) return;
     const dir = path.join(configDir(), "session-data");
     fs.mkdirSync(dir, { recursive: true });
     const line = { at: new Date().toISOString(), session: j.session_id, cost: j.cost?.total_cost_usd,
       h5, d7,
-      r5: rl.five_hour?.resets_at, r7: rl.seven_day?.resets_at };
+      r5: merged.five_hour?.resets_at, r7: merged.seven_day?.resets_at };
     if (perModel.length) line.models = models;
     // One file per host so machines that share the folder (e.g. via a sync tool) never write the same file.
     fs.appendFileSync(path.join(dir, `usage-limits-${os.hostname()}.jsonl`), JSON.stringify(line) + "\n", { mode: 0o600 });

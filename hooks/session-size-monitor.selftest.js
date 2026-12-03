@@ -42,9 +42,9 @@ function transcript(name, msgs, tokens) {
   return p;
 }
 
-function run(sid, file, env) {
+function run(sid, file, env, extra) {
   return execFileSync(process.execPath, [HOOK], {
-    input: JSON.stringify({ session_id: sid, transcript_path: file }),
+    input: JSON.stringify({ session_id: sid, transcript_path: file, ...(extra || {}) }),
     encoding: 'utf8',
     env: { ...HERMETIC, ...(env || {}) },
   }).trim();
@@ -65,6 +65,19 @@ ok(isCrit(run('t180', transcript('t180', 10, 180000))), '180,000 tokens -> CRIT'
 eq(run('m44', transcript('m44', 44, 1000)), '', '44 messages -> no warning yet');
 ok(isWarn(run('m45', transcript('m45', 45, 1000))), '45 messages -> WARN');
 ok(isCrit(run('m70', transcript('m70', 70, 1000))), '70 messages -> CRIT');
+
+// --- Message count shown only when that level's message threshold is met; never a token count ---
+ok(!ctx(run('tokcrit', transcript('tokcrit', 5, 180000))).includes('messages'), 'token-triggered CRIT with few messages -> no message count');
+ok(!ctx(run('tokwarn', transcript('tokwarn', 5, 150000))).includes('messages'), 'token-triggered WARN with few messages -> no message count');
+ok(ctx(run('msgwarn', transcript('msgwarn', 45, 1000))).includes('(45 messages)'), 'message-triggered WARN -> shows the count');
+ok(ctx(run('msgcrit', transcript('msgcrit', 70, 1000))).includes('(70 messages)'), 'message-triggered CRIT -> shows the count');
+
+// --- A subagent call (agent_id) prints nothing and leaves the debounce state alone ---
+{
+  const f = transcript('sub150', 10, 150000);
+  eq(run('subsid', f, null, { agent_id: 'a1' }), '', 'subagent call -> silent');
+  ok(isWarn(run('subsid', f)), 'next main-thread call at the same level still warns');
+}
 
 // --- tool_result must not count as a human message ---
 // transcript() always adds one tool_result line; if it were counted, 44 would become 45.

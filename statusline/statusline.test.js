@@ -133,8 +133,46 @@ assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
     { kind: "weekly_scoped", percent: 5, resets_at: "garbage", scope: { model: { display_name: "Opus" } } },
   ] };
   const [fa, op] = scopedLimits(api);
-  assert.deepStrictEqual(fa, { name: "Fa", percent: 79, model: "Fable", resets_at: Date.parse("2026-12-05T08:59:59.500+00:00") / 1000 });
+  assert.deepStrictEqual(fa, { name: "Fa", percent: 79, model: "Fable", resets_at: Math.round(Date.parse("2026-12-05T08:59:59.500+00:00") / 60000) * 60 });
   assert.ok(!("resets_at" in op), "unparsable reset time is dropped");
+  // The endpoint jitters in the fraction: two readings 0.3 s apart around a half-second mark give the same minute-rounded time.
+  const at = (iso) => scopedLimits({ limits: [{ kind: "weekly_scoped", percent: 1, resets_at: iso, scope: { model: { display_name: "Fable" } } }] })[0].resets_at;
+  assert.strictEqual(at("2026-12-05T08:59:59.350Z"), at("2026-12-05T08:59:59.650Z"));
+  assert.strictEqual(at("2026-12-05T09:00:00.350Z"), at("2026-12-05T09:00:00.650Z"));
+  assert.strictEqual(at("2026-12-05T09:00:00.350Z") % 60, 0);
+}
+
+// Snapshot merge: an idle session's older, lower numbers must not overwrite the running session's snapshot.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: dir, STATUSLINE_MODEL_LIMITS: "0" };
+  const snapFile = path.join(dir, "session-data", "state", "claude-rate-limits.json");
+  const now = Math.floor(Date.now() / 1000);
+  const win = (p, r) => ({ used_percentage: p, resets_at: r });
+  const render = (five, seven = win(10, now + 86400)) => {
+    const o = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")], { input: JSON.stringify({ rate_limits: { five_hour: five, seven_day: seven } }), encoding: "utf8", env });
+    assert.strictEqual(o.status, 0, o.stderr);
+    return { out: o.stdout.replace(/\x1b\[[0-9;]*m/g, ""), snap: JSON.parse(fs.readFileSync(snapFile, "utf8")) };
+  };
+  try {
+    const r5 = now + 3600;
+    render(win(97, r5));
+    // same resets_at, lower number -> snapshot keeps 97, the displayed line is this session's own 50
+    let r = render(win(50, r5));
+    assert.strictEqual(r.snap.rate_limits.five_hour.used_percentage, 97);
+    assert.ok(r.snap.key.startsWith("97/"), r.snap.key);
+    assert.ok(r.out.includes("5h 50%"), r.out);
+    // same resets_at, higher number -> new number
+    assert.strictEqual(render(win(98, r5)).snap.rate_limits.five_hour.used_percentage, 98);
+    // this render's window already past while the snapshot's is live -> keep the live window
+    r = render(win(3, now - 60));
+    assert.deepStrictEqual(r.snap.rate_limits.five_hour, win(98, r5));
+    // a different, still-future resets_at (account switch) -> new numbers
+    r = render(win(20, now + 7200));
+    assert.deepStrictEqual(r.snap.rate_limits.five_hour, win(20, now + 7200));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // Fractional percent shows rounded, a missing reset time prints no NaN, the snapshot carries per-model data.

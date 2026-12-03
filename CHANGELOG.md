@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.1 (2026-12-03)
+
+### Fixed
+- `git-pre-commit`: a credential commit went through when the dotfiles live in a bare repo (`git --git-dir=$HOME/.cfg --work-tree=$HOME`). git hands the hook `GIT_WORK_TREE=.` and a possibly relative `GIT_DIR`; asked from inside the config dir, git then answered for the wrong directory and the hook took the config dir for another repo. The hook now makes those paths absolute before it calls git. It also catches a file whose type changed.
+- git pre-commit hook and `tools/config-dir.gitignore`: refuse everything under `projects/` except `projects/<slug>/memory/` (tool results and images, not only `.jsonl`), plus `paste-cache/`, `sessions/`, `session-env/`, `backups/`, `ide/`, `.claude.json` (and its backups) and `settings.local.json`. Names are compared case-insensitively on Windows and macOS. The tests now run a real `git commit` (repo root, subfolder, bare repo with absolute and relative `--git-dir`).
+- Statusline snapshot: an idle session re-rendering no longer overwrites a higher percentage of the same window, or a window still in effect with one that has already reset, so the handoff hook of the session that is running still fires. The statusline line itself is unchanged.
+- Per-model weekly reset time is rounded to the minute: the endpoint's fraction of a second changes between calls, which made the once-per-window note repeat.
+- Handoff hook: a per-model limit whose name names no model family (for example "All models") now applies to every session instead of none.
+- Session-size monitor: ignores subagent tool calls (a warning there was lost and used up the main thread's turn). A warning triggered by context size no longer shows a misleading message count.
+
+### Changed
+- Beginner guide: step 6 writes `settings.json` through a temp file and treats an empty file as missing. Windows users switch to Git Bash from step 6. Step 8 says how the next session picks up the handoff note.
+
 ## 0.5.0 (2026-12-03)
 
 ### Fixed

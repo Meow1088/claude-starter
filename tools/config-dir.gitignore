@@ -8,8 +8,16 @@
 # claude-starter: limit log, handoff notes, compaction summaries, state
 /session-data/
 
-# session transcripts (memory files under projects/<slug>/memory/ stay tracked)
-/projects/**/*.jsonl
+# session transcripts and tool results (only projects/<slug>/memory/ stays tracked)
+/projects/*
+!/projects/*/
+/projects/*/*
+!/projects/*/memory/
+
+# account data and local secrets
+/.claude.json
+/.claude.json.backup*
+/settings.local.json
 
 # Claude Code runtime files
 /history.jsonl
@@ -17,3 +25,8 @@
 /todos/
 /statsig/
 /file-history/
+/paste-cache/
+/sessions/
+/session-env/
+/backups/
+/ide/

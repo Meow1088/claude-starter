@@ -133,11 +133,12 @@ function evaluate(stats) {
 
   const { humanMessages: m, contextTokens: t } = stats;
 
+  // The count is shown only when that level's message threshold itself is met (a level reached by tokens alone has no number).
   if (t >= tokCrit || m >= msgCrit) {
     return {
       level: 2,
       message:
-        `VERY LONG SESSION (${m} messages). ` +
+        `VERY LONG SESSION${m >= msgCrit ? ` (${m} messages)` : ''}. ` +
         `If the current task is done: write a handoff note and open a new session, or run /compact.`,
     };
   }
@@ -145,7 +146,7 @@ function evaluate(stats) {
     return {
       level: 1,
       message:
-        `Long session (${m} messages). ` +
+        `Long session${m >= msgWarn ? ` (${m} messages)` : ''}. ` +
         `If you are about to switch tasks, save notes or compact the context; if you are mid-task, carry on.`,
     };
   }
@@ -204,6 +205,7 @@ function run(raw) {
     return null;
   }
 
+  if (input.agent_id) return null; // a subagent's tool call: no say in the main thread, and it must not use up the debounce state
   const transcriptPath = input.transcript_path || process.env.CLAUDE_TRANSCRIPT_PATH;
   if (!transcriptPath) return null;
 

@@ -26,7 +26,7 @@ Word version of this guide: [beginner-guide.docx](beginner-guide.docx). Vietname
 
 ## Step 1. Open a terminal
 
-A terminal is the window where you type commands. Type every command in this guide there and press Enter.
+A terminal is the window where you type commands. Type every command in this guide there and press Enter. (On Windows, from step 6 on you switch to Git Bash; step 6 explains.)
 
 - **Windows:** use **Windows Terminal**. Windows 11 has it built in; on Windows 10 install it from the Microsoft Store (search "Windows Terminal"). Avoid the old cmd window: Claude Code shows broken characters and statusline symbols there. Open Windows Terminal; the default tab is **PowerShell**, and the prompt looks like `PS C:\Users\your-name>`.
 - **macOS:** open **Terminal** (Launchpad → Other → Terminal, or Cmd+Space and type "Terminal").
@@ -128,7 +128,7 @@ From here on, **on Windows use Git Bash** (Start menu → type "Git Bash"), not 
 
    ```bash
    mkdir -p ~/.claude
-   if [ -e ~/.claude/settings.json ]; then echo "settings.json already exists: merge by hand, see README"; else node install.js --minimal --json > ~/.claude/settings.json && echo "Wrote ~/.claude/settings.json"; fi
+   if [ -s ~/.claude/settings.json ]; then echo "settings.json already exists: merge by hand, see README"; else node install.js --minimal --json > ~/.claude/settings.json.new && mv ~/.claude/settings.json.new ~/.claude/settings.json && echo "Wrote ~/.claude/settings.json"; fi
    ```
 
    - `Wrote ~/.claude/settings.json`: done, go on to item 3 just below.
@@ -175,7 +175,7 @@ Open a terminal (on Windows: Windows Terminal), go to your project folder and ty
 2. Cache hit ratio.
 3. 5-hour limit, weekly limit, and the weekly limit per model.
 
-Line 3 needs a few seconds and a first reply before it shows numbers. When the 5-hour limit reaches 97% (or the weekly limit 99%), the hook makes Claude write a handoff note to `~/.claude/session-data/handoff-<date>.md` before stopping, so the next session can pick up where it left off.
+Line 3 needs a few seconds and a first reply before it shows numbers. When the 5-hour limit reaches 97% (or the weekly limit 99%), the hook makes Claude write a handoff note to `~/.claude/session-data/handoff-<date>.md` before stopping, so the next session can pick up where it left off. To use it, open a new session and ask Claude to read `~/.claude/session-data/handoff-<date>.md` and continue from it.
 
 ## Common problems
 
@@ -187,7 +187,7 @@ Line 3 needs a few seconds and a first reply before it shows numbers. When the 5
 | No statusline | Restart Claude Code. Still missing: run `node install.js --json` in the `claude-starter` folder and compare the path in `statusLine.command` with `~/.claude/settings.json`. |
 | Hooks do not run on Windows | Check that Git for Windows is installed and that `command -v node` (typed in Git Bash) prints a path. |
 | Line 3 is empty | You are using an API key (Console, pay per token), not a Pro/Max plan, so Claude Code does not send limit numbers. |
-| The `if [ -e ...` command gives a syntax error | You are in PowerShell. Open Git Bash and run it again. |
+| The `if [ -s ...` command gives a syntax error | You are in PowerShell. Open Git Bash and run it again. |
 
 ## Uninstall
 
