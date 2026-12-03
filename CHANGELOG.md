@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 (2026-12-03)
+
+### Added
+- `node install.js --doctor`: a read-only health check. It tells you whether `settings.json` points at this clone's statusline and hook scripts (and that those files exist), whether hooks can find node through `sh`, and whether the limit snapshot the handoff hook reads is fresh and well-formed (`resets_at` in epoch seconds, `used_percentage` 0..100). A hook that dies silently on bad data now shows up as a FAIL naming the field and its value. It prints `OK`/`WARN`/`FAIL` lines, exits 1 on any FAIL and writes no file.
+
 ## 0.5.1 (2026-12-03)
 
 ### Fixed

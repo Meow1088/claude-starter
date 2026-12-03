@@ -19,6 +19,7 @@ const tests = [
   ['git-pre-commit', ...node('hooks/git-pre-commit.test.js')],
   ['scenario', ...node('scenario.test.js')],
   ['usage-report', ...node('tools/usage-report.js', '--selftest')],
+  ['doctor', ...node('tools/doctor.test.js')],
   ['memcheck', ...(py ? [py, ['memory/memcheck.py', '--selftest']] : [null, null])],
 ];
 

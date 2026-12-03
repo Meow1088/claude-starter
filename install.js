@@ -3,7 +3,8 @@
 //   node install.js          checks node/python, prints the snippet and what to do with it
 //   node install.js --json   prints only the JSON (pipe-friendly)
 //   node install.js --git-guard prints a git pre-commit hook for a config dir kept under git (see README, Advanced)
-//   node install.js --minimal   the short snippet: statusLine + usage-limit-save (Stop and PostToolUse). Works with --json
+//   node install.js --doctor  read-only check: settings.json paths, hook shell, limit snapshot freshness and shape (exit 1 on FAIL)
+//   node install.js --minimal  the short snippet: statusLine + usage-limit-save (Stop and PostToolUse). Works with --json
 'use strict';
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -36,6 +37,13 @@ if (process.argv.includes('--git-guard')) {
   console.log(`#!/bin/sh\nexec node ${shq(`${root}/hooks/git-pre-commit.js`)}`);
   console.log(`\nOptional: append ${root}/tools/config-dir.gitignore to that repo's .gitignore so the same files never show up as untracked.`);
   process.exit(0);
+}
+
+if (process.argv.includes('--doctor')) {
+  // Read-only health check of settings.json + the limit snapshot; exit 1 on any FAIL.
+  const results = require('./tools/doctor.js').doctor({ configDir: require('./lib/state.js').configDir(), root: __dirname });
+  for (const r of results) console.log(`${r.level.padEnd(4)}  ${r.text}`);
+  process.exit(results.some((r) => r.level === 'FAIL') ? 1 : 0);
 }
 
 if (process.argv.includes('--json')) {

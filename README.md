@@ -121,6 +121,7 @@ Stock Claude Code already has auto-memory, a statusline that receives your 5-hou
 | Module | Event | What it does |
 |---|---|---|
 | `tools/usage-report.js` | run by hand | Reads the statusline log and shows how much of each limit every session used. |
+| `node install.js --doctor` | run by hand | Read-only health check: do the paths in `settings.json` exist, can the hooks find node, is the limit snapshot fresh and well-formed. Prints `OK`/`WARN`/`FAIL` lines, exits 1 on a FAIL, writes no file. |
 | `install.js` | run by hand | Prints the settings snippet for your clone, with the path in single quotes so `$` and backticks in it are safe. It writes no file. `--minimal` prints only the statusline and the limit handoff hook (Stop and PostToolUse). `--json` prints only the JSON. `--git-guard` prints a git pre-commit hook for a config dir kept under git (see [Advanced](#advanced-optional)). |
 | `run-tests.js` | run by hand | Runs every module's test. |
 
@@ -222,6 +223,7 @@ python memory/memcheck.py
 
 ## Troubleshooting
 
+- **Anything not working**: run `node install.js --doctor` first. It checks your `settings.json` paths, the hook shell and the limit snapshot, and names what is wrong.
 - **No statusline**: run `node install.js --json` and compare the `statusLine.command` path with your `settings.json`, then restart Claude Code.
 - **Broken characters**: use Windows Terminal, see [Requirements](#requirements).
 - **Hooks do not fire on Windows**: check that Git for Windows is installed and that `bash -c "command -v node"` prints a path.

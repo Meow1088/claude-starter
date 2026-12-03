@@ -121,6 +121,7 @@ Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
 | `tools/usage-report.js` | chạy tay | Đọc log của thanh trạng thái và cho biết mỗi phiên đã dùng bao nhiêu của từng hạn mức. |
+| `node install.js --doctor` | chạy tay | Kiểm tra sức khoẻ, chỉ đọc: đường dẫn trong `settings.json` còn không, hook có tìm thấy node không, snapshot hạn mức còn mới và đúng dạng không. In các dòng `OK`/`WARN`/`FAIL`, thoát mã 1 khi có FAIL, không ghi file nào. |
 | `install.js` | chạy tay | In đoạn cấu hình cho bản clone của bạn, đường dẫn đặt trong dấu nháy đơn nên `$` và dấu backtick trong đó không gây hại. Không ghi file nào. `--minimal` chỉ in thanh trạng thái và hook bàn giao khi sắp hết hạn mức (Stop và PostToolUse). `--json` chỉ in phần JSON. `--git-guard` in ra một git pre-commit hook cho thư mục cấu hình đang nằm trong git (xem phần Nâng cao). |
 | `run-tests.js` | chạy tay | Chạy test của mọi phần. |
 
@@ -222,6 +223,7 @@ python memory/memcheck.py
 
 ## Xử lý sự cố
 
+- **Có gì đó không chạy**: chạy `node install.js --doctor` trước. Nó kiểm đường dẫn trong `settings.json`, shell của hook và snapshot hạn mức, rồi nêu rõ chỗ sai.
 - **Không thấy thanh trạng thái**: chạy `node install.js --json`, so đường dẫn ở `statusLine.command` với `settings.json` của bạn, rồi khởi động lại Claude Code.
 - **Ký tự bị vỡ**: dùng Windows Terminal, xem [Yêu cầu](#yêu-cầu).
 - **Hook không chạy trên Windows**: kiểm tra đã cài Git for Windows và `bash -c "command -v node"` in ra một đường dẫn.
