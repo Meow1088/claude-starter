@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 (2026-12-03)
+
+### Fixed
+- Handoff hook: a per-model weekly limit no longer stops sessions that run on another model. The statusline records each session's model (`state/session-model-<id>.json`); a Sonnet session is left alone when the Fable weekly limit reaches 99%. A session whose model is unknown still gets the note.
+- Statusline: the context percentage on line 1 is rounded too (`41%`, not `41.37%`).
+- State: temporary files left by an interrupted atomic write are removed after an hour.
+
+### Added
+- `hooks/git-pre-commit.js`: a git pre-commit hook for a config dir kept under git. It refuses a commit that contains the login token, `session-data/`, transcripts or Claude Code runtime files, whatever command staged them. `node install.js --git-guard` prints the hook file; `tools/config-dir.gitignore` is the matching ignore list.
+- `scenario.test.js`: runs the statusline and the hooks as real processes against one config dir (per-model limit across sessions, a model switch, two sessions and one handoff file, the merged PostToolUse hook).
+
+### Changed
+- The full snippet runs session-size-monitor and the handoff heads-up in one PostToolUse process (`hooks/post-tool-use.js`): one Node startup per tool call instead of two. Settings that still list the two hooks separately keep working. `--minimal` is unchanged.
+
 ## 0.4.0 (2026-12-03)
 
 ### Fixed

@@ -2,6 +2,7 @@
 // Prints the settings.json snippet for this clone. NEVER writes settings.json or anything else.
 //   node install.js          checks node/python, prints the snippet and what to do with it
 //   node install.js --json   prints only the JSON (pipe-friendly)
+//   node install.js --git-guard prints a git pre-commit hook for a config dir kept under git (see README, Advanced)
 //   node install.js --minimal   the short snippet: statusLine + usage-limit-save (Stop and PostToolUse). Works with --json
 'use strict';
 const { spawnSync } = require('child_process');
@@ -18,15 +19,24 @@ const full = {
   statusLine: { type: 'command', command: run('statusline/statusline.js') },
   hooks: {
     PreToolUse: [{ matcher: 'Bash|PowerShell', ...entry(hook('guard-commands.js')) }],
-    PostToolUse: [{ matcher: '*', ...entry(hook('session-size-monitor.js')) }, { matcher: '*', ...entry(hook('usage-limit-save.js')) }],
+    // one process for both PostToolUse hooks (session-size-monitor + usage-limit-save): half the per-tool-call startup cost
+    PostToolUse: [{ matcher: '*', ...entry(hook('post-tool-use.js')) }],
     PostCompact: [entry(hook('compact-save.js'))],
     Stop: [entry(hook('usage-limit-save.js'))],
   },
 };
 
-const minimal = { statusLine: full.statusLine, hooks: { PostToolUse: [full.hooks.PostToolUse[1]], Stop: full.hooks.Stop } };
+const minimal = { statusLine: full.statusLine, hooks: { PostToolUse: [{ matcher: '*', ...entry(hook('usage-limit-save.js')) }], Stop: full.hooks.Stop } };
 const isMinimal = process.argv.includes('--minimal');
 const snippet = isMinimal ? minimal : full;
+
+if (process.argv.includes('--git-guard')) {
+  // For people who keep their Claude config dir under git. Prints the hook file; writes nothing.
+  console.log('Save these two lines as .git/hooks/pre-commit in the repo that holds your Claude config dir, then make the file executable (chmod +x):\n');
+  console.log(`#!/bin/sh\nexec node ${shq(`${root}/hooks/git-pre-commit.js`)}`);
+  console.log(`\nOptional: append ${root}/tools/config-dir.gitignore to that repo's .gitignore so the same files never show up as untracked.`);
+  process.exit(0);
+}
 
 if (process.argv.includes('--json')) {
   console.log(JSON.stringify(snippet, null, 2));

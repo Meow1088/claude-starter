@@ -150,7 +150,7 @@ function render(j, perModel = []) {
   const ctx = j.context_window || {};
   const pc = j.prompt_cache || {};
   const model = `${j.model?.display_name ?? "?"}${j.effort?.level ? `•${j.effort.level}` : ""}`;
-  const usedPct = ctx.used_percentage ?? 0;
+  const usedPct = Math.round(ctx.used_percentage ?? 0);
   const line1 = [
     color(MAGENTA, model),
     `${color(usedColor(usedPct), `${usedPct}%`)}/${k(ctx.context_window_size ?? 0)}`,
@@ -199,6 +199,21 @@ function saveRateLimits(j, perModel = []) {
   } catch { /* statusline must never fail on this */ }
 }
 
+// Which model this session runs on, for hooks/usage-limit-save.js: a per-model weekly limit concerns only the
+// sessions that use that model. Rewritten only when it changes (a /model switch), so most renders just read it.
+function saveSessionModel(j) {
+  const sid = String(j.session_id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+  const m = j.model;
+  if (!sid || !m || (!m.id && !m.display_name)) return;
+  try {
+    const file = statePath(`session-model-${sid}.json`);
+    const text = JSON.stringify({ id: m.id ?? "", display_name: m.display_name ?? "" });
+    let prev = "";
+    try { prev = fs.readFileSync(file, "utf8"); } catch { /* first render of this session */ }
+    if (prev !== text) writeAtomic(file, text);
+  } catch { /* statusline must never fail on this */ }
+}
+
 module.exports = { scopedLimits };
 
 if (require.main === module) {
@@ -211,6 +226,7 @@ if (require.main === module) {
     // No rate_limits = not a subscription session (API key, tests): nothing to ask the usage endpoint.
     if (j.rate_limits && process.env.STATUSLINE_MODEL_LIMITS !== "0") try { perModel = await modelLimits(); } catch { /* statusline must never fail on this */ }
     saveRateLimits(j, perModel);
+    saveSessionModel(j);
     process.stdout.write(render(j, perModel) + "\n");
   });
 }

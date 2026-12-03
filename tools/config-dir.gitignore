@@ -1,0 +1,19 @@
+# For a Claude config dir (~/.claude) kept under git: files that must not be committed.
+# Append this to the .gitignore at the root of that directory. Same list as hooks/git-pre-commit.js,
+# which refuses the commit if one of these gets staged anyway (git add -f, a rule removed by mistake).
+
+# login token
+/.credentials.json
+
+# claude-starter: limit log, handoff notes, compaction summaries, state
+/session-data/
+
+# session transcripts (memory files under projects/<slug>/memory/ stay tracked)
+/projects/**/*.jsonl
+
+# Claude Code runtime files
+/history.jsonl
+/shell-snapshots/
+/todos/
+/statsig/
+/file-history/

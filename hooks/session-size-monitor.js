@@ -193,18 +193,19 @@ function shouldEmit(sid, level) {
   return false;
 }
 
-function main() {
-  if (isDisabled()) return;
+/** Hook input (raw stdin JSON) -> the JSON to print, or null when there is nothing to say. Never throws on bad input. */
+function run(raw) {
+  if (isDisabled()) return null;
 
   let input = {};
   try {
-    input = JSON.parse(readStdin() || '{}');
+    input = JSON.parse(raw || '{}');
   } catch {
-    return;
+    return null;
   }
 
   const transcriptPath = input.transcript_path || process.env.CLAUDE_TRANSCRIPT_PATH;
-  if (!transcriptPath) return;
+  if (!transcriptPath) return null;
 
   const sid =
     sanitizeSessionId(input.session_id) ||
@@ -214,15 +215,19 @@ function main() {
   const stats = scanTranscript(transcriptPath);
   const { level, message } = evaluate(stats);
 
-  if (!shouldEmit(sid, level)) return;
+  if (!shouldEmit(sid, level)) return null;
 
-  const output = {
+  return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PostToolUse',
       additionalContext: message,
     },
-  };
-  process.stdout.write(JSON.stringify(output));
+  });
 }
 
-main();
+module.exports = { run };
+
+if (require.main === module) {
+  const out = run(readStdin());
+  if (out) process.stdout.write(out);
+}

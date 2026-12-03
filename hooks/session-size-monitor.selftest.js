@@ -2,8 +2,7 @@
 /**
  * Self-check for session-size-monitor. Run: node hooks/session-size-monitor.selftest.js
  *
- * Runs the REAL hook through stdin instead of require()-ing it, because the hook calls main()
- * on load and exports nothing - not worth changing production code just to make it testable.
+ * Runs the REAL hook through stdin, the way Claude Code does, instead of require()-ing run().
  */
 const assert = require('assert');
 const fs = require('fs');

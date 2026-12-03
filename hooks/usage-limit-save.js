@@ -13,6 +13,8 @@
  *
  * Thresholds (percent used): env USAGE_LIMIT_SAVE_5H (default 97), USAGE_LIMIT_SAVE_7D (default 99, also used for each
  * per-model weekly limit). Integer 1..100; anything else falls back to the default.
+ * A per-model weekly limit fires only in a session that runs on that model (the statusline records each session's
+ * model in state/session-model-<id>.json); a session whose model is unknown gets it too, to stay on the safe side.
  * Stop stays silent after a heads-up only if today's handoff file has a heading containing "session <id>".
  *
  * Self-test: node usage-limit-save.js --selftest
@@ -66,6 +68,23 @@ function due(limits, fired, nowSec, tag = '', models = []) {
   return out;
 }
 
+/** The model this session runs on, as the statusline last saw it: { id, display_name }, or null when unknown. */
+const sessionModel = sessionId => (safeSid(sessionId) ? readJson(statePath(`session-model-${safeSid(sessionId)}.json`), null) : null);
+
+/**
+ * Does the per-model limit named `limitName` (e.g. "Fable", "Claude Fable 5") concern a session on `mine`?
+ * Compares the family word(s) of the limit name with the session's model id + display name. Anything we cannot
+ * tell (no session model, no usable word) counts as yes: an extra note is cheaper than a missing one.
+ */
+function concerns(limitName, mine) {
+  if (!mine || typeof mine !== 'object') return true;
+  const hay = `${mine.display_name || ''} ${mine.id || ''}`.toLowerCase();
+  if (!hay.trim()) return true;
+  const words = String(limitName || '').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3 && w !== 'claude');
+  if (!words.length) return true;
+  return words.some(w => hay.includes(w));
+}
+
 const pad = n => String(n).padStart(2, '0');
 const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // local time, same as compact-save
 const handoffPath = (today = new Date()) => path.join(configDir(), 'session-data', `handoff-${localDay(today)}.md`);
@@ -105,7 +124,9 @@ function run(raw, nowSec = Date.now() / 1000) {
 
   const sp = firedPath(input.session_id);
   const fired = readJson(sp, []);
-  const hits = due(snap.rate_limits, fired, nowSec, midTurn ? 'post:' : '', snap.models);
+  const mine = sessionModel(input.session_id);
+  const models = (Array.isArray(snap.models) ? snap.models : []).filter(m => concerns(m && m.name, mine));
+  const hits = due(snap.rate_limits, fired, nowSec, midTurn ? 'post:' : '', models);
   if (!hits.length) return null;
 
   // The state file was last written when the heads-up fired. If the handoff file changed after that AND holds a
@@ -120,7 +141,7 @@ function run(raw, nowSec = Date.now() / 1000) {
     : { decision: 'block', reason });
 }
 
-module.exports = { due, run, thresholds, hasSessionNote };
+module.exports = { due, run, thresholds, hasSessionNote, concerns };
 
 if (require.main === module) {
   if (process.argv[2] === '--selftest') {
@@ -184,6 +205,19 @@ if (require.main === module) {
     fs.writeFileSync(statePath('claude-rate-limits.json'), JSON.stringify({ rate_limits: wk, models: fab(99) }));
     const viaRun = run(JSON.stringify({ session_id: 'sidM', hook_event_name: 'Stop' }), now);
     assert.ok(viaRun && JSON.parse(viaRun).reason.includes('Fable weekly'), 'run() reads models from the snapshot');
+    // A per-model limit concerns only sessions on that model; an unknown session model still gets it.
+    const son = { id: 'claude-sonnet-5-5', display_name: 'Sonnet 5.5' }, fa = { id: 'claude-fable-5-2', display_name: 'Fable 5.2' };
+    assert.ok(concerns('Fable', fa) && !concerns('Fable', son), 'family word decides');
+    assert.ok(concerns('Claude Fable 5', fa) && !concerns('Claude Fable 5', son), '"claude" and version digits are not family words');
+    assert.ok(concerns('Fable', null) && concerns('Fable', {}) && concerns('', son) && concerns('5.2', son), 'cannot tell -> fires');
+    assert.ok(concerns('Fable', { id: 'claude-fable-5-2', display_name: '' }), 'id alone is enough');
+    fs.writeFileSync(statePath('session-model-sidSon.json'), JSON.stringify(son));
+    fs.writeFileSync(statePath('session-model-sidFab.json'), JSON.stringify(fa));
+    assert.strictEqual(run(JSON.stringify({ session_id: 'sidSon', hook_event_name: 'Stop' }), now), null, 'Sonnet session: Fable weekly limit is not its business');
+    assert.ok(JSON.parse(run(JSON.stringify({ session_id: 'sidFab', hook_event_name: 'Stop' }), now)).reason.includes('Fable weekly'), 'Fable session still blocks');
+    fs.writeFileSync(statePath('claude-rate-limits.json'), JSON.stringify({ rate_limits: lim(97, 10), models: fab(99) }));
+    const both = JSON.parse(run(JSON.stringify({ session_id: 'sidSon', hook_event_name: 'Stop' }), now)).reason;
+    assert.ok(both.includes('5h limit') && !both.includes('Fable'), 'account-wide limits still reach the Sonnet session, without the Fable line');
     // Rounded percent in the message; thresholds from the environment.
     assert.ok(message(due({ five_hour: { used_percentage: 97.4, resets_at: now + 600 } }, [], now), now).includes('5h limit 97% used'));
     process.env.USAGE_LIMIT_SAVE_5H = '50';

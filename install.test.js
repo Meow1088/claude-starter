@@ -17,14 +17,14 @@ try {
   fs.copyFileSync(path.join(__dirname, 'install.js'), path.join(nasty, 'install.js'));
   const marker = 'MARK:' + process.pid;
   for (const rel of ['statusline/statusline.js', 'hooks/guard-commands.js', 'hooks/session-size-monitor.js',
-    'hooks/compact-save.js', 'hooks/usage-limit-save.js']) {
+    'hooks/compact-save.js', 'hooks/usage-limit-save.js', 'hooks/post-tool-use.js']) {
     fs.writeFileSync(path.join(nasty, rel), `console.log(${JSON.stringify(marker + ':' + rel)});`);
   }
   const r = spawnSync(process.execPath, [path.join(nasty, 'install.js'), '--json'], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0, r.stderr);
   const snippet = JSON.parse(r.stdout);
   const commands = [snippet.statusLine.command, ...Object.values(snippet.hooks).flat().flatMap((e) => e.hooks.map((h) => h.command))];
-  assert.strictEqual(commands.length, 6);
+  assert.strictEqual(commands.length, 5);
   for (const c of commands) {
     const out = spawnSync(sh, ['-c', c], { encoding: 'utf8' });
     assert.strictEqual(out.status, 0, `${c}\n${out.stderr}`);

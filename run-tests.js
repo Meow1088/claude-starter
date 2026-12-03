@@ -16,6 +16,8 @@ const tests = [
   ['compact-save', ...node('hooks/compact-save.js', '--selftest')],
   ['usage-limit-save', ...node('hooks/usage-limit-save.js', '--selftest')],
   ['install', ...node('install.test.js')],
+  ['git-pre-commit', ...node('hooks/git-pre-commit.test.js')],
+  ['scenario', ...node('scenario.test.js')],
   ['usage-report', ...node('tools/usage-report.js', '--selftest')],
   ['memcheck', ...(py ? [py, ['memory/memcheck.py', '--selftest']] : [null, null])],
 ];
