@@ -1,5 +1,7 @@
 # claude-starter
 
+> **New to Claude Code and never used it in a terminal? [Start here](#new-to-claude-code).**
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) [![Tests](https://github.com/Meow1088/claude-starter/actions/workflows/test.yml/badge.svg)](https://github.com/Meow1088/claude-starter/actions/workflows/test.yml)
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
@@ -34,6 +36,7 @@ Around those two: a 3-line statusline (context, cost, cache hits), a hook that w
 - [Troubleshooting](#troubleshooting)
 - [Update and uninstall](#update-and-uninstall)
 - [Contributing](#contributing)
+- [New to Claude Code](#new-to-claude-code)
 
 ## Requirements
 
@@ -233,3 +236,22 @@ Issues and pull requests are welcome, especially reports from a real macOS login
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## New to Claude Code
+
+Never used Claude Code in a terminal? A step-by-step guide goes from a bare machine to a working claude-starter:
+
+1. Install Git (on Windows it brings Git Bash) and Node.js 18 or newer.
+2. Install Claude Code with the official installer and log in for the first time.
+3. Clone claude-starter, write the settings (the command writes only when you have no `settings.json` yet), run the tests.
+4. Turn on auto mode so you are not asked to approve every command.
+
+Each step ends with a command that tells you whether it worked, and the guide closes with a table of common errors.
+
+- Read on the web: [docs/beginner-guide.md](docs/beginner-guide.md)
+- Word version to download or print: [docs/beginner-guide.docx](docs/beginner-guide.docx)
+- Vietnamese: [docs/huong-dan-nguoi-moi.md](docs/huong-dan-nguoi-moi.md) · [.docx](docs/huong-dan-nguoi-moi.docx)
+
+![Short video: install Claude Code, clone claude-starter, write the settings, run the tests, open Claude Code with the statusline](docs/nguoi-moi-demo.gif)
+
+*Recorded on Linux with asciinema. On-screen captions are in Vietnamese; the commands match the guide. The browser login step is not shown.*

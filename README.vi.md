@@ -1,5 +1,7 @@
 # claude-starter
 
+> **Bạn là người mới và chưa từng dùng Claude Code qua Terminal thì [bấm vào đây](#dành-cho-người-mới).**
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen) ![Node 18+](https://img.shields.io/badge/node-18%2B-green) [![Tests](https://github.com/Meow1088/claude-starter/actions/workflows/test.yml/badge.svg)](https://github.com/Meow1088/claude-starter/actions/workflows/test.yml)
 
 [English](README.md) · [Tiếng Việt](README.vi.md)
@@ -34,6 +36,7 @@
 - [Xử lý sự cố](#xử-lý-sự-cố)
 - [Cập nhật và gỡ cài đặt](#cập-nhật-và-gỡ-cài-đặt)
 - [Đóng góp](#đóng-góp)
+- [Dành cho người mới](#dành-cho-người-mới)
 
 ## Yêu cầu
 
@@ -233,3 +236,21 @@ Hoan nghênh issue và pull request, nhất là báo cáo từ máy macOS đăng
 ## Giấy phép
 
 MIT, xem [LICENSE](LICENSE).
+
+## Dành cho người mới
+
+Chưa từng dùng Claude Code trong terminal? Hướng dẫn từng bước đi từ máy trống tới lúc claude-starter chạy được:
+
+1. Cài Git (Windows: kèm Git Bash) và Node.js 18 trở lên.
+2. Cài Claude Code bằng trình cài chính thức, đăng nhập lần đầu.
+3. Tải claude-starter, ghi cấu hình (lệnh chỉ ghi khi bạn chưa có `settings.json`), chạy bộ test.
+4. Bật auto mode để đỡ phải bấm đồng ý từng lệnh.
+
+Mỗi bước có lệnh kiểm để biết đã xong chưa, cuối bài có bảng lỗi thường gặp.
+
+- Đọc trên web: [docs/huong-dan-nguoi-moi.md](docs/huong-dan-nguoi-moi.md)
+- Bản Word để tải về hoặc in: [docs/huong-dan-nguoi-moi.docx](docs/huong-dan-nguoi-moi.docx)
+
+![Video ngắn: cài Claude Code, tải claude-starter, ghi cấu hình, chạy test, mở Claude Code thấy thanh trạng thái](docs/nguoi-moi-demo.gif)
+
+*Quay trên Linux bằng asciinema. Bước đăng nhập qua trình duyệt không có trong video.*
