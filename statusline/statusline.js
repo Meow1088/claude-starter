@@ -17,13 +17,15 @@ const until = (epochSec) => {
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
   return d ? `${d}d${h}h` : h ? `${h}h${m % 60}m` : `${m}m`;
 };
-const { configDir, statePath, scanIncremental, cacheKey } = require("../lib/state.js");
+const { configDir, statePath, writeAtomic, scanIncremental, cacheKey } = require("../lib/state.js");
 
 function limit(name, l) {
   if (!l || typeof l.used_percentage !== "number") return `${name} ?`;
-  const p = l.used_percentage;
-  return `${name} ${color(usedColor(p), `${p}%`)} ${color(DIM, `↻ ${until(l.resets_at)}`)}`;
+  const p = Math.round(l.used_percentage);
+  const reset = Number.isFinite(l.resets_at) ? ` ${color(DIM, `↻ ${until(l.resets_at)}`)}` : "";
+  return `${name} ${color(usedColor(p), `${p}%`)}${reset}`;
 }
+const round = (p) => (typeof p === "number" ? Math.round(p) : p);
 
 // Per-model weekly limits (e.g. Fable) are not in the statusline input (it carries only
 // five_hour / seven_day), so read them from the endpoint /usage itself uses. Undocumented: any failure -> show nothing.
@@ -41,12 +43,17 @@ function retryAfterMs(h, now = Date.now()) {
 }
 const usageCachePath = () => statePath("claude-usage-api.json");
 
-/** API response -> [{ name: "Fa", percent: 78 }] for every model-scoped weekly limit. */
+/** API response -> [{ name: "Fa", percent: 78, model: "Fable", resets_at: <epoch sec> }] for every model-scoped weekly limit. */
 function scopedLimits(api) {
   if (!Array.isArray(api?.limits)) return [];
   return api.limits
     .filter((l) => l?.kind === "weekly_scoped" && typeof l.percent === "number" && l.scope?.model?.display_name)
-    .map((l) => ({ name: l.scope.model.display_name.slice(0, 2), percent: l.percent }));
+    .map((l) => {
+      const out = { name: l.scope.model.display_name.slice(0, 2), percent: l.percent, model: l.scope.model.display_name };
+      const at = Date.parse(l.resets_at) / 1000; // the endpoint gives an ISO string
+      if (Number.isFinite(at)) out.resets_at = at;
+      return out;
+    });
 }
 
 const KEYCHAIN_TIMEOUT_MS = 1000;
@@ -92,7 +99,7 @@ async function modelLimits() {
   if (!cache || Date.now() - cache.at > USAGE_TTL_MS) {
     const next = { key, at: Date.now(), okAt: cache?.okAt ?? 0, limits: cache?.limits ?? [] };
     // Claude Code can cancel a render mid-fetch: record the attempt first, or every render would retry a slow endpoint.
-    try { fs.writeFileSync(file, JSON.stringify(next)); } catch { /* best effort */ }
+    try { writeAtomic(file, JSON.stringify(next)); } catch { /* best effort */ }
     try {
       if (oauth?.accessToken && oauth.expiresAt > Date.now()) {
         const r = await fetch(USAGE_URL, {
@@ -104,7 +111,7 @@ async function modelLimits() {
         else if (r.status === 429) next.at += Math.max(0, retryAfterMs(r.headers.get("retry-after")) - USAGE_TTL_MS);
       }
     } catch { /* offline, timeout, shape changed: keep the last good value until it ages out */ }
-    try { fs.writeFileSync(file, JSON.stringify(next)); } catch { /* best effort */ }
+    try { writeAtomic(file, JSON.stringify(next)); } catch { /* best effort */ }
     cache = next; // `at` is written on failure too, so a dead endpoint costs one timeout per TTL, not per render
   }
   return Date.now() - (cache.okAt || 0) <= USAGE_MAX_AGE_MS && Array.isArray(cache.limits) ? cache.limits : [];
@@ -158,7 +165,7 @@ function render(j, perModel = []) {
   const line3 = rl ? [
     limit("5h", rl.five_hour),
     limit("7d", rl.seven_day),
-    ...perModel.map((m) => `${m.name} ${color(usedColor(m.percent), `${m.percent}%`)}`),
+    ...perModel.map((m) => `${m.name} ${color(usedColor(Math.round(m.percent)), `${Math.round(m.percent)}%`)}`),
   ].join(` ${color(DIM, "·")} `) : "";
   return [line1, line2, line3].filter(Boolean).join("\n");
 }
@@ -175,13 +182,16 @@ function saveRateLimits(j, perModel = []) {
     try { prev = JSON.parse(fs.readFileSync(snap, "utf8")); } catch {}
     // An empty model list (fetch failed / stale) must not look like "model % changed": reuse the previous one for comparison.
     const modelsKey = perModel.length ? JSON.stringify(models) : prev?.modelsKey ?? "";
-    const key = [rl.five_hour?.used_percentage, rl.seven_day?.used_percentage, modelsKey].join("/");
-    fs.writeFileSync(snap, JSON.stringify({ at: Date.now(), rate_limits: rl, key, modelsKey }));
+    const h5 = round(rl.five_hour?.used_percentage), d7 = round(rl.seven_day?.used_percentage);
+    const key = [h5, d7, modelsKey].join("/");
+    // models: full names + reset times for hooks/usage-limit-save.js; only this render's numbers (empty = stale, hook stays quiet).
+    const snapModels = perModel.map((m) => ({ name: m.model || m.name, used_percentage: m.percent, resets_at: m.resets_at }));
+    writeAtomic(snap, JSON.stringify({ at: Date.now(), rate_limits: rl, models: snapModels, key, modelsKey }));
     if (prev?.key === key) return;
     const dir = path.join(configDir(), "session-data");
     fs.mkdirSync(dir, { recursive: true });
     const line = { at: new Date().toISOString(), session: j.session_id, cost: j.cost?.total_cost_usd,
-      h5: rl.five_hour?.used_percentage, d7: rl.seven_day?.used_percentage,
+      h5, d7,
       r5: rl.five_hour?.resets_at, r7: rl.seven_day?.resets_at };
     if (perModel.length) line.models = models;
     // One file per host so machines that share the folder (e.g. via a sync tool) never write the same file.
@@ -189,14 +199,18 @@ function saveRateLimits(j, perModel = []) {
   } catch { /* statusline must never fail on this */ }
 }
 
-let raw = "";
-process.stdin.on("data", (c) => (raw += c));
-process.stdin.on("end", async () => {
-  let j = {};
-  try { j = JSON.parse(raw); } catch { /* bad stdin: render placeholders rather than nothing */ }
-  let perModel = [];
-  // No rate_limits = not a subscription session (API key, tests): nothing to ask the usage endpoint.
-  if (j.rate_limits && process.env.STATUSLINE_MODEL_LIMITS !== "0") try { perModel = await modelLimits(); } catch { /* statusline must never fail on this */ }
-  saveRateLimits(j, perModel);
-  process.stdout.write(render(j, perModel) + "\n");
-});
+module.exports = { scopedLimits };
+
+if (require.main === module) {
+  let raw = "";
+  process.stdin.on("data", (c) => (raw += c));
+  process.stdin.on("end", async () => {
+    let j = {};
+    try { j = JSON.parse(raw); } catch { /* bad stdin: render placeholders rather than nothing */ }
+    let perModel = [];
+    // No rate_limits = not a subscription session (API key, tests): nothing to ask the usage endpoint.
+    if (j.rate_limits && process.env.STATUSLINE_MODEL_LIMITS !== "0") try { perModel = await modelLimits(); } catch { /* statusline must never fail on this */ }
+    saveRateLimits(j, perModel);
+    process.stdout.write(render(j, perModel) + "\n");
+  });
+}

@@ -125,6 +125,46 @@ assert.ok(!/\[[A-Z][a-z]/.test(r.stdout.replace(/\x1b\[[0-9;]*m/g, "")));
   }
 }
 
+// scopedLimits: ISO reset time -> epoch seconds, full model name kept, short name unchanged; bad date -> no resets_at.
+{
+  const { scopedLimits } = require("./statusline.js");
+  const api = { limits: [
+    { kind: "weekly_scoped", percent: 79, resets_at: "2026-12-05T08:59:59.500+00:00", scope: { model: { display_name: "Fable" } } },
+    { kind: "weekly_scoped", percent: 5, resets_at: "garbage", scope: { model: { display_name: "Opus" } } },
+  ] };
+  const [fa, op] = scopedLimits(api);
+  assert.deepStrictEqual(fa, { name: "Fa", percent: 79, model: "Fable", resets_at: Date.parse("2026-12-05T08:59:59.500+00:00") / 1000 });
+  assert.ok(!("resets_at" in op), "unparsable reset time is dropped");
+}
+
+// Fractional percent shows rounded, a missing reset time prints no NaN, the snapshot carries per-model data.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sl-"));
+  const env = { ...process.env, CLAUDE_CONFIG_DIR: dir };
+  delete env.STATUSLINE_MODEL_LIMITS;
+  const stateDir = path.join(dir, "session-data", "state");
+  fs.mkdirSync(stateDir, { recursive: true });
+  try {
+    fs.writeFileSync(path.join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "tokB", expiresAt: 1 } }));
+    const key = require("crypto").createHash("sha256").update("tokB").digest("hex").slice(0, 12);
+    const resets = Math.floor(Date.now() / 1000) + 86400;
+    fs.writeFileSync(path.join(stateDir, "claude-usage-api.json"), JSON.stringify({ key, at: Date.now(), okAt: Date.now(), limits: [{ name: "Fa", percent: 78.4, model: "Fable", resets_at: resets }] }));
+    const input = { rate_limits: { five_hour: { used_percentage: 41.37 }, seven_day: { used_percentage: 7.5, resets_at: resets } } };
+    const out = spawnSync(process.execPath, [path.join(__dirname, "statusline.js")], { input: JSON.stringify(input), encoding: "utf8", env });
+    assert.strictEqual(out.status, 0, out.stderr);
+    const l3 = out.stdout.replace(/\x1b\[[0-9;]*m/g, "").trimEnd().split("\n").pop();
+    assert.ok(l3.includes("5h 41%") && !l3.includes("41.37"), `percent rounded: ${l3}`);
+    assert.ok(!l3.includes("NaN"), `no NaN without resets_at: ${l3}`);
+    assert.ok(l3.includes("Fa 78%"), `model badge rounded: ${l3}`);
+    const snap = JSON.parse(fs.readFileSync(path.join(stateDir, "claude-rate-limits.json"), "utf8"));
+    assert.deepStrictEqual(snap.models, [{ name: "Fable", used_percentage: 78.4, resets_at: resets }]);
+    assert.ok(snap.key.startsWith("41/8/"), `snapshot key uses rounded values: ${snap.key}`);
+    assert.ok(!fs.readdirSync(stateDir).some((f) => f.endsWith(".tmp")), "no temp file left");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // macOS only in CI (never touch a developer's own keychain): no .credentials.json -> login comes from the Keychain item.
 if (process.platform === "darwin" && process.env.CI) {
   const { execFileSync } = require("child_process");
