@@ -55,7 +55,7 @@ Không lưu vào memory: code pattern (đọc từ code), lịch sử git (`git 
 
 | Tầng | Chỗ | Chứa | Trần |
 |---|---|---|---|
-| T1 | `MEMORY.md` | luật + con trỏ, 1 dòng mỗi mục, không số liệu | < 10 KB |
+| T1 | `MEMORY.md` | luật + con trỏ, 1 dòng mỗi mục, không số liệu | < 10 KB và ≤ 200 dòng (Claude Code chỉ nạp 200 dòng đầu) |
 | T2 | `memory/<file>.md` | trạng thái hiện tại, quirk, quyết định đã chốt, 1 dòng trỏ T3 | ~6 KB mỗi file |
 | T3 | một thư mục lưu trữ chỉ-thêm tuỳ bạn chọn | nhật ký, số đo, diễn biến | không trần |
 
@@ -69,7 +69,7 @@ Một "sự thật" trong file memory có thể kèm lệnh chứng minh nó:
 - check: `test -f src/main.py` - main.py vẫn là entry point
 ```
 
-`memory/memcheck.py` chạy mọi dòng như vậy (bash, giới hạn 20 giây; hãy viết lệnh chỉ đọc, memcheck không ép được): mã thoát 0 = còn đúng, 77 = không kiểm được lúc này, khác = SAI (FAIL). Nó còn soát cấu trúc: `MEMORY.md` dưới 10 KB, con trỏ trong index trỏ tới file còn sống, mọi file memory đều có dòng trong index. Im lặng khi mọi thứ ổn. Bộ này không cài nó làm hook: chạy bằng tay, và chạy `--dry-run` trước lần chạy thật đầu tiên để đọc mọi lệnh nó sẽ thực thi, rồi chạy lại mỗi khi có dòng `check:` mới.
+`memory/memcheck.py` chạy mọi dòng như vậy (bash, giới hạn 20 giây; hãy viết lệnh chỉ đọc, memcheck không ép được): mã thoát 0 = còn đúng, 77 = không kiểm được lúc này, khác = SAI (FAIL). Nó còn soát cấu trúc: `MEMORY.md` dưới 10 KB và không quá 200 dòng, con trỏ trong index trỏ tới file còn sống, mọi file memory đều có dòng trong index. Im lặng khi mọi thứ ổn. Bộ này không cài nó làm hook: chạy bằng tay, và chạy `--dry-run` trước lần chạy thật đầu tiên để đọc mọi lệnh nó sẽ thực thi, rồi chạy lại mỗi khi có dòng `check:` mới.
 
 ```
 python memory/memcheck.py              # chỉ in dòng FAIL; mã thoát 1 nếu có

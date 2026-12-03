@@ -175,7 +175,7 @@ Mở terminal (Windows: Windows Terminal), vào thư mục dự án của bạn,
 2. Tỉ lệ trúng cache.
 3. Hạn mức 5 giờ, hạn mức tuần, và hạn mức tuần theo từng model.
 
-Dòng 3 cần vài giây và một lượt trả lời đầu tiên mới có số. Khi hạn mức 5 giờ tới 90% (hoặc tuần tới 99%), hook sẽ bắt Claude ghi ghi chú bàn giao vào `~/.claude/session-data/handoff-<ngày>.md` trước khi dừng, để phiên sau làm tiếp.
+Dòng 3 cần vài giây và một lượt trả lời đầu tiên mới có số. Khi hạn mức 5 giờ tới 97% (hoặc tuần tới 99%), hook sẽ bắt Claude ghi ghi chú bàn giao vào `~/.claude/session-data/handoff-<ngày>.md` trước khi dừng, để phiên sau làm tiếp.
 
 ## Lỗi thường gặp
 

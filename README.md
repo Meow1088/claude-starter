@@ -11,7 +11,9 @@
 Many statuslines already show your 5-hour and weekly usage. This kit is for Pro and Max subscribers, and it adds two things most of them leave out:
 
 - **Per-model weekly limits.** The plan also caps some models by the week, and Claude Code does not pass that number to the statusline. Here it sits on the same line as your 5-hour and weekly limits, so you see which model runs out first.
-- **A handoff note before the cut-off.** When the 5-hour limit reaches 90% or the weekly limit reaches 99%, a hook has Claude write what is done, what is pending and the next step to `session-data/handoff-<date>.md`, then stop. It does this when Claude tries to stop, which a model cannot skip. It also gives a heads-up after a tool call, which models sometimes ignore; if Claude already saved the note after the heads-up, the stop goes through.
+- **A handoff note before the cut-off.** When the 5-hour limit reaches 97%, or the weekly limit or a per-model weekly limit reaches 99%, a hook has Claude write what is done, what is pending and the next step to `session-data/handoff-<date>.md`, then stop. It does this when Claude tries to stop, which a model cannot skip. It also gives a heads-up after a tool call, which models sometimes ignore; if Claude already saved the note after the heads-up, the stop goes through.
+
+Hitting the limit does not delete anything: the transcript stays on disk and `claude --resume` reopens it. What the note buys you is a short, current summary, so a fresh session (cheaper than resuming a long one) or a different model can pick up the work without re-reading everything.
 
 ![A real Claude Code session: after the first tool call the hook warns that the 5-hour limit is at 95%, Claude stops, writes the handoff note and says why](docs/handoff-demo.gif)
 
@@ -94,7 +96,7 @@ Copy the commands from your own `install.js` output: they carry the real path of
 
 Claude Code accepts one `statusLine`. If you already have one, the kit's statusline replaces it.
 
-Want only some modules? Add only those entries. Each module works on its own.
+Want only some modules? Add only those entries. Each module works on its own, except the handoff hook: it reads the limit snapshot that the kit's statusline writes, so without that statusline it never fires.
 
 ## What you get
 
@@ -105,13 +107,13 @@ Stock Claude Code already has auto-memory, a statusline that receives your 5-hou
 | Module | Event | What it does |
 |---|---|---|
 | `statusline/statusline.js` | statusline | Shows model and effort, context %, session cost, cache read and hit ratio, the models used in this session (subagents included), and 5h / 7d / per-model weekly limits. The per-model weekly limit is not part of the statusline input, so the script reads it from the endpoint described in [Security and privacy](#security-and-privacy). It logs a line each time one of those percentages changes. |
-| `hooks/usage-limit-save.js` | Stop, PostToolUse | When the 5-hour limit reaches 90% used or the 7-day limit reaches 99%, asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. On PostToolUse it adds the same instruction as a heads-up, once; models sometimes ignore it, so the Stop block, also once, is what makes sure the note gets written. If the note was already written after the heads-up, Stop stays silent. Subagent tool calls are skipped. |
+| `hooks/usage-limit-save.js` | Stop, PostToolUse | When the 5-hour limit reaches 97% used, or the 7-day limit or a per-model weekly limit reaches 99% (both adjustable, see [Configuration](#configuration)), asks Claude to write `~/.claude/session-data/handoff-<date>.md` (done, pending, next step) and stop. On PostToolUse it adds the same instruction as a heads-up, once; models sometimes ignore it, so the Stop block, also once, is what makes sure the note gets written. Each note starts with a line naming its session; if this session's note was already written after the heads-up, Stop stays silent, even when other sessions write to the same file. Subagent tool calls are skipped. Needs the kit's statusline, which supplies the limit numbers. |
 
 **Also in the full snippet** (`node install.js`):
 
 | Module | Event | What it does |
 |---|---|---|
-| `hooks/session-size-monitor.js` | PostToolUse, all tools | Warns at 45 human messages or 150K context tokens, and warns harder at 70 messages or 180K tokens. It repeats when the level rises, then every 10 tool calls at the same level. Silent below the thresholds. |
+| `hooks/session-size-monitor.js` | PostToolUse, all tools | Warns at 45 human messages or 150K context tokens, and warns harder at 70 messages or 180K tokens. It repeats when the level rises; at the same level it repeats after 10 tool calls, then 20, 40 and so on. Silent below the thresholds. |
 | `hooks/compact-save.js` | PostCompact | Saves each compaction summary to `~/.claude/session-data/compact/` and deletes its own summaries older than `COMPACT_SAVE_KEEP_DAYS` days (default 30, `0` keeps them forever). Summaries can contain sensitive content from your session, so treat that folder like your transcripts. |
 
 **Tools**:
@@ -147,6 +149,7 @@ Read this section before you install. The kit makes one network call, runs shell
 - **Undocumented endpoint**: the per-model weekly limit comes from `https://api.anthropic.com/api/oauth/usage`, the endpoint `/usage` reads. Anthropic does not document it, so it can change or disappear. When it fails, the statusline hides that part.
 - **Your OAuth token**: the request sends the token from `<config dir>/.credentials.json` (on macOS, from the Keychain when that file is missing) to `api.anthropic.com` only. The script writes no token anywhere. The cache stores the result and a 12-character hash of the token, so another account's numbers are never shown.
 - **macOS credentials**: on macOS, Claude Code keeps credentials in the Keychain. When `<config dir>/.credentials.json` is missing, the statusline reads the Keychain item Claude Code uses (`Claude Code-credentials`) with `security find-generic-password`, trying your macOS username, then `claude-code-user`, at most once per 5 minutes. macOS may ask you to allow that. If the item is not plain JSON, the per-model limit stays hidden. CI tests this path with a test Keychain item; a real macOS login is not tested yet, reports welcome.
+- **Terms of use**: the call reuses your subscription's OAuth token on an endpoint Anthropic has not published for other programs. This kit does not judge whether that fits the terms of your plan; read them yourself, and turn the call off (next line) if you are unsure.
 - **On by default**: set `STATUSLINE_MODEL_LIMITS=0` to turn the call off. The statusline then makes no network call and shows only 5h and 7d.
 - **memcheck runs commands**: `memory/memcheck.py` runs each `check:` line from your memory files with bash. The convention says those commands are read-only, but memcheck does not enforce it. Claude can edit memory files, so read new `check:` lines before you run memcheck.
 - **Files written**: `~/.claude/session-data/usage-limits-<host>.jsonl` (limit log), `~/.claude/session-data/compact/` (compaction summaries), handoff notes `~/.claude/session-data/handoff-<date>.md`, and in `~/.claude/session-data/state/` (created with mode 0700 where the OS honours it; nothing goes to the shared temp folder): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<session id>.json`, `usage-limit-save-<session id>.json` and `scan-monitor-*.json` / `scan-models-*.json` (read offsets of transcripts, so each run reads only new lines). All of these live under `$CLAUDE_CONFIG_DIR` when it is set. Our own state files not touched for 14 days are removed automatically (checked at most once a day); you can also delete the `state/` folder any time.
@@ -160,6 +163,8 @@ Set these in the `env` block of `settings.json` or in your shell:
 | Variable | Default | Effect |
 |---|---|---|
 | `STATUSLINE_MODEL_LIMITS` | on | `0` turns off the per-model weekly limit and its network call. |
+| `USAGE_LIMIT_SAVE_5H` | 97 | Percent of the 5-hour limit used at which the handoff hook fires (whole number 1 to 100). |
+| `USAGE_LIMIT_SAVE_7D` | 99 | Same for the 7-day limit and every per-model weekly limit. |
 | `SESSION_SIZE_MONITOR` | on | `0`, `false`, `no`, `off` or `disabled` turns off the session-size warnings. |
 | `SESSION_SIZE_MSG_WARN` | 45 | Human messages before the first warning. |
 | `SESSION_SIZE_MSG_CRIT` | 70 | Human messages before the strong warning. |
@@ -190,8 +195,8 @@ These parts are not needed for limit tracking. The full snippet from `node insta
 
 | Module | Event | What it does |
 |---|---|---|
-| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) and `git commit -a` when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
-| `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB, no dead links, no orphan files. |
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Blocks bulk `git add` forms (`-A`, `--all`, `-u`, `.`, `*`, `:/`) and `git commit -a` when the target directory is the Claude config dir or inside it (taken from `git -C`, else the last `cd`, else the session directory; a `cd` inside `( … )` ends at the closing parenthesis), because they stage runtime files and credentials by accident. Blocks `pkill -f` and `pkill --full` anywhere, because the pattern also matches the shell that runs it. Quoted text is checked as a command only when a shell runs it (`bash -c '…'`, `ssh host '…'`), so a `grep "git add -A"` is not blocked; heredoc bodies are not checked. This guard is a safety net against common accidents, not a security boundary: a determined command can bypass it. |
+| `memory/memcheck.py` | run by hand | Runs the `check:` commands in memory files and audits `MEMORY.md`: size under 10 KB and at most 200 lines (Claude Code loads only the first 200 lines), no dead links, no orphan files. |
 | `memory/templates/` | none | Short `CLAUDE.md`, `STATUS.md` and `QUIRKS.md` templates for a project. |
 
 ### Memory convention

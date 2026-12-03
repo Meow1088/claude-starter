@@ -11,7 +11,9 @@
 Đã có nhiều thanh trạng thái hiện mức dùng 5 giờ và tuần. Bộ này dành cho người dùng gói Pro và Max, và thêm hai thứ phần lớn chúng bỏ qua:
 
 - **Hạn mức tuần theo từng model.** Gói còn giới hạn theo tuần cho một số model, và Claude Code không đưa con số đó cho thanh trạng thái. Ở đây nó nằm cùng dòng với hạn mức 5 giờ và hạn mức tuần, nên bạn thấy model nào sắp hết trước.
-- **Ghi chú bàn giao trước khi bị cắt.** Khi hạn mức 5 giờ dùng tới 90% hoặc hạn mức tuần tới 99%, một hook bắt Claude ghi việc đã xong, việc còn dở và bước tiếp vào `session-data/handoff-<ngày>.md`, rồi dừng. Việc này xảy ra lúc Claude định dừng, model không bỏ qua được. Hook cũng nhắc trước sau mỗi lần gọi tool, nhưng model có lúc lờ lời nhắc đó; nếu Claude đã ghi ghi chú sau lời nhắc thì lúc dừng sẽ không bị chặn nữa.
+- **Ghi chú bàn giao trước khi bị cắt.** Khi hạn mức 5 giờ dùng tới 97%, hoặc hạn mức tuần hay hạn mức tuần theo model tới 99%, một hook bắt Claude ghi việc đã xong, việc còn dở và bước tiếp vào `session-data/handoff-<ngày>.md`, rồi dừng. Việc này xảy ra lúc Claude định dừng, model không bỏ qua được. Hook cũng nhắc trước sau mỗi lần gọi tool, nhưng model có lúc lờ lời nhắc đó; nếu Claude đã ghi ghi chú sau lời nhắc thì lúc dừng sẽ không bị chặn nữa.
+
+Chạm hạn mức không làm mất gì: transcript vẫn nằm trên đĩa, `claude --resume` mở lại được. Thứ ghi chú mang lại là một bản tóm tắt ngắn, đúng lúc, để một phiên mới (rẻ hơn mở lại phiên dài) hoặc một model khác làm tiếp mà không phải đọc lại tất cả.
 
 ![Phiên Claude Code thật: sau lần gọi tool đầu, hook báo hạn mức 5 giờ đã 95%, Claude dừng tay, ghi ghi chú bàn giao và nói lý do](docs/handoff-demo.gif)
 
@@ -94,7 +96,7 @@ Chép lệnh từ kết quả `install.js` của chính bạn: trong đó là đ
 
 Claude Code chỉ nhận một `statusLine`. Nếu bạn đã có, thanh trạng thái của bộ này sẽ thay nó.
 
-Chỉ muốn vài phần? Chỉ thêm các mục đó. Mỗi phần chạy độc lập.
+Chỉ muốn vài phần? Chỉ thêm các mục đó. Mỗi phần chạy độc lập, trừ hook bàn giao: nó đọc số hạn mức do thanh trạng thái của bộ này ghi ra, nên thiếu thanh trạng thái đó thì nó không bao giờ chạy.
 
 ## Bộ này có gì
 
@@ -105,13 +107,13 @@ Claude Code gốc đã có auto-memory, thanh trạng thái nhận hạn mức 5
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
 | `statusline/statusline.js` | thanh trạng thái | Hiện model và effort, % context, chi phí phiên, cache đọc và tỉ lệ trúng, các model đã chạy trong phiên (kể cả subagent), hạn mức 5h / 7d / tuần theo model. Hạn mức tuần theo model không có trong dữ liệu Claude Code đưa cho thanh trạng thái, nên script đọc nó từ endpoint nêu ở [Bảo mật và quyền riêng tư](#bảo-mật-và-quyền-riêng-tư). Mỗi lần các % này đổi, script ghi một dòng log. |
-| `hooks/usage-limit-save.js` | Stop, PostToolUse | Khi hạn mức 5 giờ dùng tới 90% hoặc 7 ngày tới 99%, nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Ở PostToolUse nó nhắc trước cùng chỉ dẫn đó, một lần; model có lúc lờ lời nhắc này, nên lần chặn ở Stop (cũng một lần) mới là thứ bảo đảm ghi chú được viết. Nếu ghi chú đã được viết sau lời nhắc thì Stop im. Lệnh tool trong subagent được bỏ qua. |
+| `hooks/usage-limit-save.js` | Stop, PostToolUse | Khi hạn mức 5 giờ dùng tới 97%, hoặc 7 ngày hay hạn mức tuần theo model tới 99% (chỉnh được, xem [Cấu hình](#cấu-hình)), nhờ Claude viết `~/.claude/session-data/handoff-<ngày>.md` (đã xong, còn dở, bước tiếp) rồi dừng. Ở PostToolUse nó nhắc trước cùng chỉ dẫn đó, một lần; model có lúc lờ lời nhắc này, nên lần chặn ở Stop (cũng một lần) mới là thứ bảo đảm ghi chú được viết. Mỗi ghi chú mở đầu bằng một dòng ghi tên phiên; nếu ghi chú của chính phiên này đã được viết sau lời nhắc thì Stop im, kể cả khi phiên khác cũng ghi vào cùng file. Lệnh tool trong subagent được bỏ qua. Cần thanh trạng thái của bộ này, vì nó cung cấp số hạn mức. |
 
 **Có thêm trong đoạn cấu hình đầy đủ** (`node install.js`):
 
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
-| `hooks/session-size-monitor.js` | PostToolUse, mọi tool | Cảnh báo khi đạt 45 tin nhắn người dùng hoặc 150K token context, cảnh báo mạnh hơn ở 70 tin nhắn hoặc 180K token. Nhắc lại khi lên mức, rồi cứ 10 lần gọi tool ở cùng mức. Dưới ngưỡng thì im lặng. |
+| `hooks/session-size-monitor.js` | PostToolUse, mọi tool | Cảnh báo khi đạt 45 tin nhắn người dùng hoặc 150K token context, cảnh báo mạnh hơn ở 70 tin nhắn hoặc 180K token. Nhắc lại khi lên mức; ở cùng mức thì nhắc lại sau 10 lần gọi tool, rồi 20, 40, cứ thế gấp đôi. Dưới ngưỡng thì im lặng. |
 | `hooks/compact-save.js` | PostCompact | Lưu bản tóm tắt mỗi lần nén ngữ cảnh vào `~/.claude/session-data/compact/` và xoá các bản tóm tắt của chính nó cũ hơn `COMPACT_SAVE_KEEP_DAYS` ngày (mặc định 30, `0` là giữ mãi). Bản tóm tắt có thể chứa nội dung nhạy cảm từ phiên làm việc, nên hãy coi thư mục đó như transcript của bạn. |
 
 **Công cụ**:
@@ -147,6 +149,7 @@ Màu: xanh dưới 70%, vàng từ 70%, đỏ từ 90%. Trong mẫu trên mỗi 
 - **Endpoint không có tài liệu**: hạn mức tuần theo model lấy từ `https://api.anthropic.com/api/oauth/usage`, chính endpoint mà `/usage` đọc. Anthropic không công bố tài liệu cho nó, nên nó có thể đổi hoặc mất. Khi lỗi, thanh trạng thái ẩn phần đó.
 - **Token OAuth của bạn**: yêu cầu gửi token trong `<thư mục cấu hình>/.credentials.json` (trên macOS, lấy từ Keychain khi không có file đó) tới `api.anthropic.com` và chỉ tới đó. Script không ghi token ra đâu cả. Cache chỉ lưu kết quả và một mã băm 12 ký tự của token, để không bao giờ hiện số của tài khoản khác.
 - **Thông tin đăng nhập trên macOS**: trên macOS, Claude Code lưu thông tin đăng nhập trong Keychain. Khi không có `<config dir>/.credentials.json`, statusline đọc mục Keychain mà Claude Code dùng (`Claude Code-credentials`) bằng `security find-generic-password`, thử tên người dùng macOS của bạn rồi đến `claude-code-user`, tối đa mỗi 5 phút một lần. macOS có thể hỏi bạn có cho phép không. Nếu mục đó không phải JSON thuần, hạn mức theo model sẽ bị ẩn. CI kiểm đường này bằng một mục Keychain thử; đăng nhập macOS thật thì chưa kiểm, hoan nghênh báo cáo.
+- **Điều khoản sử dụng**: lời gọi này dùng lại OAuth token của gói thuê bao trên một endpoint Anthropic chưa công bố cho chương trình khác dùng. Bộ này không kết luận việc đó có hợp điều khoản gói của bạn hay không; hãy tự đọc điều khoản, chưa chắc thì tắt lời gọi (dòng dưới).
 - **Bật sẵn**: đặt `STATUSLINE_MODEL_LIMITS=0` để tắt. Khi đó thanh trạng thái không gọi mạng và chỉ hiện 5h, 7d.
 - **memcheck chạy lệnh**: `memory/memcheck.py` dùng bash chạy từng dòng `check:` trong file memory. Quy ước yêu cầu các lệnh này chỉ đọc, nhưng memcheck không ép được. Claude sửa được file memory, nên hãy đọc các dòng `check:` mới trước khi chạy memcheck.
 - **File được ghi**: `~/.claude/session-data/usage-limits-<host>.jsonl` (log hạn mức), `~/.claude/session-data/compact/` (tóm tắt khi nén), ghi chú bàn giao `~/.claude/session-data/handoff-<ngày>.md`, và trong `~/.claude/session-data/state/` (tạo với quyền 0700 nơi hệ điều hành hỗ trợ; không ghi gì vào thư mục tạm dùng chung): `claude-usage-api.json`, `claude-rate-limits.json`, `session-size-<mã phiên>.json`, `usage-limit-save-<mã phiên>.json` và `scan-monitor-*.json` / `scan-models-*.json` (vị trí đã đọc của transcript, để mỗi lần chạy chỉ đọc dòng mới). Tất cả nằm dưới `$CLAUDE_CONFIG_DIR` nếu biến này được đặt. File trạng thái của chính nó không được động tới 14 ngày sẽ tự bị xoá (kiểm tra tối đa một lần mỗi ngày); xoá thư mục `state/` lúc nào cũng được.
@@ -160,6 +163,8 @@ Phát hiện lỗi bảo mật? Báo riêng qua tab **Security** của repo (Rep
 | Biến | Mặc định | Tác dụng |
 |---|---|---|
 | `STATUSLINE_MODEL_LIMITS` | bật | `0` tắt hạn mức tuần theo model và lệnh gọi mạng của nó. |
+| `USAGE_LIMIT_SAVE_5H` | 97 | Phần trăm hạn mức 5 giờ đã dùng mà tại đó hook bàn giao chạy (số nguyên 1 tới 100). |
+| `USAGE_LIMIT_SAVE_7D` | 99 | Như trên cho hạn mức 7 ngày và mọi hạn mức tuần theo model. |
 | `SESSION_SIZE_MONITOR` | bật | `0`, `false`, `no`, `off` hoặc `disabled` tắt cảnh báo độ dài phiên. |
 | `SESSION_SIZE_MSG_WARN` | 45 | Số tin nhắn người dùng trước cảnh báo đầu. |
 | `SESSION_SIZE_MSG_CRIT` | 70 | Số tin nhắn người dùng trước cảnh báo mạnh. |
@@ -190,8 +195,8 @@ Các phần này không cần cho việc theo dõi hạn mức. Đoạn cấu h�
 
 | Phần | Sự kiện | Làm gì |
 |---|---|---|
-| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) và `git commit -a` khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
-| `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB, không có link chết, không có file mồ côi. |
+| `hooks/guard-commands.js` | PreToolUse, `Bash\|PowerShell` | Chặn các dạng `git add` hàng loạt (`-A`, `--all`, `-u`, `.`, `*`, `:/`) và `git commit -a` khi thư mục đích là thư mục cấu hình Claude hoặc nằm trong đó (lấy từ `git -C`, nếu không có thì `cd` gần nhất, nếu không nữa thì thư mục của phiên; `cd` nằm trong `( … )` chỉ có hiệu lực tới dấu đóng ngoặc), vì chúng vô tình đưa file runtime và thông tin đăng nhập vào git. Chặn `pkill -f` và `pkill --full` ở mọi nơi, vì mẫu tìm khớp luôn cả shell đang chạy lệnh. Chuỗi trong ngoặc chỉ được soi như một lệnh khi có shell chạy nó (`bash -c '…'`, `ssh host '…'`), nên `grep "git add -A"` không bị chặn; thân heredoc không được soi. Hook này là lưới an toàn chống tai nạn thường gặp, không phải ranh giới bảo mật: một lệnh cố tình vẫn vượt qua được. |
+| `memory/memcheck.py` | chạy tay | Chạy các lệnh `check:` trong file memory và soát `MEMORY.md`: dưới 10 KB và không quá 200 dòng (Claude Code chỉ nạp 200 dòng đầu), không có link chết, không có file mồ côi. |
 | `memory/templates/` | không | Mẫu ngắn `CLAUDE.md`, `STATUS.md` và `QUIRKS.md` cho một project. |
 
 ### Quy ước memory

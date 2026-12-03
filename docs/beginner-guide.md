@@ -175,7 +175,7 @@ Open a terminal (on Windows: Windows Terminal), go to your project folder and ty
 2. Cache hit ratio.
 3. 5-hour limit, weekly limit, and the weekly limit per model.
 
-Line 3 needs a few seconds and a first reply before it shows numbers. When the 5-hour limit reaches 90% (or the weekly limit 99%), the hook makes Claude write a handoff note to `~/.claude/session-data/handoff-<date>.md` before stopping, so the next session can pick up where it left off.
+Line 3 needs a few seconds and a first reply before it shows numbers. When the 5-hour limit reaches 97% (or the weekly limit 99%), the hook makes Claude write a handoff note to `~/.claude/session-data/handoff-<date>.md` before stopping, so the next session can pick up where it left off.
 
 ## Common problems
 

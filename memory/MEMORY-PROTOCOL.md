@@ -55,7 +55,7 @@ Do not store in memory: code patterns (read the code), git history (`git log`), 
 
 | Tier | Where | Holds | Cap |
 |---|---|---|---|
-| T1 | `MEMORY.md` | rules + pointers, one line per entry, no numbers | < 10 KB |
+| T1 | `MEMORY.md` | rules + pointers, one line per entry, no numbers | < 10 KB and ≤ 200 lines (Claude Code loads only the first 200) |
 | T2 | `memory/<file>.md` | current state, quirks, settled decisions, one line pointing at T3 | ~6 KB per file |
 | T3 | an append-only archive folder of your choice | logs, measurements, history | none |
 
@@ -69,7 +69,7 @@ A fact in a memory file can carry a command that proves it:
 - check: `test -f src/main.py` - main.py is still the entry point
 ```
 
-`memory/memcheck.py` runs every such line (bash, 20 s limit; write read-only commands, memcheck does not enforce it): exit 0 = still true, 77 = cannot be checked right now, anything else = FAIL. It also audits structure: `MEMORY.md` under 10 KB, index links pointing at live files, every memory file listed in the index. Silent when all is well. The kit does not install it as a hook: run it by hand, and run `--dry-run` before the first real run to read every command it would execute, and again after new `check:` lines appear.
+`memory/memcheck.py` runs every such line (bash, 20 s limit; write read-only commands, memcheck does not enforce it): exit 0 = still true, 77 = cannot be checked right now, anything else = FAIL. It also audits structure: `MEMORY.md` under 10 KB and at most 200 lines, index links pointing at live files, every memory file listed in the index. Silent when all is well. The kit does not install it as a hook: run it by hand, and run `--dry-run` before the first real run to read every command it would execute, and again after new `check:` lines appear.
 
 ```
 python memory/memcheck.py              # FAIL lines only; exit 1 if any
