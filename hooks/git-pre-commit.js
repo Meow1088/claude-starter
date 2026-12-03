@@ -18,7 +18,6 @@
  */
 'use strict';
 
-const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -38,15 +37,19 @@ function denied(rel) {
 }
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+const fold = (s) => (process.platform === 'win32' || process.platform === 'darwin' ? s.toLowerCase() : s);
 
 /** Staged files of the repo at `cwd` that sit in the config dir and are denied: [{ file, why }]. Throws when git fails. */
 function offenders(cwd, configDir) {
-  const top = real(git(['rev-parse', '--show-toplevel'], cwd).trim());
-  const inRepo = path.relative(top, real(configDir));
-  if (inRepo.startsWith('..') || path.isAbsolute(inRepo)) return []; // the config dir is not in this repo: nothing to guard
-  const prefix = inRepo ? inRepo.split(path.sep).join('/') + '/' : '';
-  const fold = (s) => (process.platform === 'win32' || process.platform === 'darwin' ? s.toLowerCase() : s);
+  const top = git(['rev-parse', '--show-toplevel'], cwd).trim();
+  // Ask git where the config dir sits instead of comparing paths ourselves: git prints both sides in the same form,
+  // while a path we resolve can differ in spelling (Windows 8.3 short names, symlinks) and wrongly look "outside".
+  let cfgTop, prefix;
+  try {
+    cfgTop = git(['rev-parse', '--show-toplevel'], configDir).trim();
+    prefix = git(['rev-parse', '--show-prefix'], configDir).trim();
+  } catch { return []; } // config dir missing or in no repo: nothing to guard here
+  if (fold(cfgTop) !== fold(top)) return []; // the config dir is in another repo
   const out = [];
   for (const file of git(['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR'], cwd).split('\0')) {
     if (!file || !fold(file).startsWith(fold(prefix))) continue;
