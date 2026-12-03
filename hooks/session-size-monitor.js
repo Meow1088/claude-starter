@@ -32,7 +32,8 @@
  *   SESSION_SIZE_TOKEN_WARN=150000
  *   SESSION_SIZE_TOKEN_CRIT=180000
  *
- * Debounced: repeats only when the level rises, or after every 10 tool calls at the same level.
+ * Debounced: repeats when the level rises; at the same level it repeats after 10 tool calls, then 20, 40, 80...
+ * (the gap doubles each time; a higher level or dropping back below the thresholds resets it to 10).
  * Below the thresholds it prints nothing (pass-through).
  */
 
@@ -48,7 +49,7 @@ const DEFAULTS = {
   tokenWarn: 150_000,
   tokenCrit: 180_000,
 };
-const DEBOUNCE_CALLS = 10;
+const DEBOUNCE_CALLS = 10; // first repeat gap; doubles at each repeat at the same level
 
 function envInt(name, fallback) {
   const v = process.env[name];
@@ -159,7 +160,7 @@ function readWarnState(sid) {
   try {
     return JSON.parse(fs.readFileSync(warnStatePath(sid), 'utf8'));
   } catch {
-    return { lastLevel: 0, calls: 0 };
+    return { lastLevel: 0, calls: 0, gap: DEBOUNCE_CALLS };
   }
 }
 
@@ -175,19 +176,20 @@ function writeWarnState(sid, state) {
 function shouldEmit(sid, level) {
   const prev = readWarnState(sid);
   if (level === 0) {
-    writeWarnState(sid, { lastLevel: 0, calls: 0 });
+    writeWarnState(sid, { lastLevel: 0, calls: 0, gap: DEBOUNCE_CALLS });
     return false;
   }
   if (level > prev.lastLevel) {
-    writeWarnState(sid, { lastLevel: level, calls: 0 });
+    writeWarnState(sid, { lastLevel: level, calls: 0, gap: DEBOUNCE_CALLS });
     return true;
   }
+  const gap = prev.gap || DEBOUNCE_CALLS; // old state files have no gap
   const calls = (prev.calls || 0) + 1;
-  if (calls >= DEBOUNCE_CALLS) {
-    writeWarnState(sid, { lastLevel: level, calls: 0 });
+  if (calls >= gap) {
+    writeWarnState(sid, { lastLevel: level, calls: 0, gap: gap * 2 });
     return true;
   }
-  writeWarnState(sid, { lastLevel: level, calls });
+  writeWarnState(sid, { lastLevel: level, calls, gap });
   return false;
 }
 

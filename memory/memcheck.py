@@ -30,6 +30,7 @@ INDEX_LINK = re.compile(r"\]\(([^)#]+\.md)\)")
 SKIP_RC = 77
 TIMEOUT_S = 20
 INDEX_MAX_BYTES = 10_000   # T1: MEMORY.md gets truncated when too large (see MEMORY-PROTOCOL.md)
+INDEX_MAX_LINES = 200      # Claude Code loads only the first 200 lines (or 25 KB) of MEMORY.md into each session
 T2_SOFT_BYTES = 6_500      # T2: soft cap ~6 KB/file, only mentioned with -v
 NO_CHECK_NEEDED = ("feedback", "user")  # memory types that are rules/preferences: nothing to measure
 
@@ -81,6 +82,9 @@ def structure(mem_dir: Path) -> list[Result]:
     size = index.stat().st_size
     if size >= INDEX_MAX_BYTES:
         bad.append(("MEMORY.md", 0, f"MEMORY.md under {INDEX_MAX_BYTES} bytes", f"is {size} bytes"))
+    n_lines = len(index.read_text(encoding="utf-8", errors="replace").splitlines())
+    if n_lines > INDEX_MAX_LINES:
+        bad.append(("MEMORY.md", 0, f"MEMORY.md at most {INDEX_MAX_LINES} lines", f"is {n_lines} lines"))
     files = {f.name for f in mem_dir.glob("*.md")} - {"MEMORY.md"}
     linked = set()
     for i, line in enumerate(index.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -174,6 +178,13 @@ def selftest() -> None:
         (d / "MEMORY.md").write_text("- [A](a.md)\n- [B](b.md)\n- [C](c.md)\n" + "x" * INDEX_MAX_BYTES, encoding="utf-8")
         assert [r[4] for r in structure(d)] == [f"MEMORY.md under {INDEX_MAX_BYTES} bytes"], structure(d)
         assert main([d], False) == 1
+        # line cap: 200 short lines pass, 201 fail with exactly one row
+        links = "- [A](a.md)\n- [B](b.md)\n- [C](c.md)\n"
+        (d / "MEMORY.md").write_text(links + "x\n" * (INDEX_MAX_LINES - 3), encoding="utf-8")
+        assert structure(d) == [], structure(d)
+        (d / "MEMORY.md").write_text(links + "x\n" * (INDEX_MAX_LINES - 2), encoding="utf-8")
+        assert [r[4] for r in structure(d)] == [f"MEMORY.md at most {INDEX_MAX_LINES} lines"], structure(d)
+        assert structure(d)[0][5] == f"is {INDEX_MAX_LINES + 1} lines", structure(d)
         # --dry-run lists file:line + command and runs nothing
         (d / "a.md").write_text(head + "- check: `touch ran.marker` — would leave a file\n", encoding="utf-8")
         assert dry_run([d]) == ["a.md:5  touch ran.marker"], dry_run([d])

@@ -117,6 +117,25 @@ const f150 = transcript('deb150', 10, 150000);
 ok(isWarn(run(sid, f150)), 'first WARN -> warns');
 eq(run(sid, f150), '', 'still WARN -> silent (debounce)');
 
+// --- Backoff: same level repeats after 10 calls, then 20, then 40 ---
+{
+  const f = transcript('bo150', 10, 150000);
+  const emitted = []; // call numbers (1 = first warning) that printed something
+  for (let c = 1; c <= 71; c += 1) if (run('backoff', f)) emitted.push(c);
+  assert.deepStrictEqual(emitted, [1, 11, 31, 71], 'repeat gaps must be 10, 20, 40');
+  n += 1;
+  // a higher level warns at once and resets the gap to 10
+  ok(isCrit(run('backoff', transcript('bo180', 10, 180000))), 'higher level warns at once');
+  const g = transcript('bo180b', 10, 180000);
+  const again = [];
+  for (let c = 1; c <= 10; c += 1) if (run('backoff', g)) again.push(c);
+  assert.deepStrictEqual(again, [10], 'gap reset to 10 after a level rise');
+  n += 1;
+  // an old state file without a gap field counts as 10
+  fs.writeFileSync(path.join(tmp, 'session-data', 'state', 'session-size-oldstate.json'), JSON.stringify({ lastLevel: 1, calls: 9 }));
+  ok(isWarn(run('oldstate', f)), 'state without gap -> gap 10');
+}
+
 // --- Escalating a level warns immediately, no debounce ---
 ok(isCrit(run(sid, transcript('deb180', 10, 180000))), 'WARN -> CRIT warns at once');
 

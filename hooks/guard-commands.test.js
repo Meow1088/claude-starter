@@ -82,6 +82,32 @@ allowed('pkill -u someuser -x node');
 allowed('pgrep -f build.sh');
 allowed('kill -TERM 1234');
 
+// Prefixes that hide the real command: NAME=value, shell keywords, wrappers, paths, line continuation
+blocked('GIT_TRACE=1 git add -A', CLAUDE);
+blocked('git add \\\n-A', CLAUDE);
+blocked('if true; then git add -A; fi', CLAUDE);
+blocked('/usr/bin/pkill -f foo');
+blocked('timeout 5 pkill -f foo');
+blocked('echo x | xargs pkill -f foo');
+blocked('sudo git add -A', CLAUDE);
+blocked('env FOO=1 git add -A', CLAUDE);
+blocked('nohup pkill -f x');
+allowed('grep -r "git add -A" .', CLAUDE);
+allowed('grep -r "pkill -f" .');
+
+// Flag values are not flags; short clusters end at a flag that takes a value
+allowed('git commit -m "-a"', CLAUDE);
+allowed('git commit -m "fix -a bug"', CLAUDE);
+allowed('git commit -uall', CLAUDE);
+allowed('git commit -uno -m x', CLAUDE);
+blocked('git commit -va', CLAUDE);
+
+// Heredoc bodies are data; ( ) scope a cd
+allowed('cat <<X\ngit add -A\nX', CLAUDE);
+allowed('(cd ~/.claude && ls); git add -A');
+blocked('(cd ~/.claude && git add -A)');
+blocked('bash -c "cd ~/.claude && git add -A"', REPO);
+
 // Other tools are never blocked.
 assert.strictEqual(blockReason({ tool_name: 'Glob', tool_input: { path: 'D:/', pattern: '**/x.md' } }, OPTS), null);
 
@@ -105,6 +131,10 @@ assert.match(r.stderr.toString(), /git add/);
 r = run(JSON.stringify(bash('git add -A', REPO)));
 assert.strictEqual(r.status, 0);
 assert.strictEqual(r.stderr.length, 0);
+// a shell further down the line still runs its quoted args
+assert.ok(reason("pct exec 100 -- bash -c 'pkill -f worker'"), 'pct exec ... bash -c is inspected');
+assert.ok(reason('docker exec box sh -c "cd ~/.claude && git add -A"'), 'docker exec ... sh -c is inspected');
+assert.strictEqual(reason('grep -rn "pkill -f worker" scripts'), null, 'grep pattern is not a command');
 r = run('not json {{');
 assert.strictEqual(r.status, 0);
 console.log('OK: all guard-commands tests passed');
