@@ -233,10 +233,6 @@ Gỡ: xoá mục `statusLine` và các mục hook của bộ kit khỏi `setting
 
 Hoan nghênh issue và pull request, nhất là báo cáo từ máy macOS đăng nhập thật (CI chạy test trên macOS, nhưng không có đăng nhập Claude Code thật). Chạy `node run-tests.js` trước khi mở pull request. Hướng dẫn đồng bộ nhiều máy (git cho cấu hình, Syncthing cho lịch sử hội thoại) sẽ có sau.
 
-## Giấy phép
-
-MIT, xem [LICENSE](LICENSE).
-
 ## Dành cho người mới
 
 Chưa từng dùng Claude Code trong terminal? Hướng dẫn từng bước đi từ máy trống tới lúc claude-starter chạy được:
@@ -254,3 +250,7 @@ Mỗi bước có lệnh kiểm để biết đã xong chưa, cuối bài có b�
 ![Video ngắn: cài Claude Code, tải claude-starter, ghi cấu hình, chạy test, mở Claude Code thấy thanh trạng thái](docs/nguoi-moi-demo.gif)
 
 *Quay trên Linux bằng asciinema. Bước đăng nhập qua trình duyệt không có trong video.*
+
+## Giấy phép
+
+MIT, xem [LICENSE](LICENSE).

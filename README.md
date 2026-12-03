@@ -233,10 +233,6 @@ To uninstall, remove the `statusLine` entry and the kit's hook entries from `set
 
 Issues and pull requests are welcome, especially reports from a real macOS login (CI runs the tests on macOS, but without a real Claude Code login). Run `node run-tests.js` before you open a pull request. A multi-machine sync guide (git for config, Syncthing for transcripts) is planned.
 
-## License
-
-MIT, see [LICENSE](LICENSE).
-
 ## New to Claude Code
 
 Never used Claude Code in a terminal? A step-by-step guide goes from a bare machine to a working claude-starter:
@@ -255,3 +251,7 @@ Each step ends with a command that tells you whether it worked, and the guide cl
 ![Short video: install Claude Code, clone claude-starter, write the settings, run the tests, open Claude Code with the statusline](docs/nguoi-moi-demo.gif)
 
 *Recorded on Linux with asciinema. On-screen captions are in Vietnamese; the commands match the guide. The browser login step is not shown.*
+
+## License
+
+MIT, see [LICENSE](LICENSE).
